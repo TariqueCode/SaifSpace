@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var pal: Palette
     private var unlocked = false
     private var currentSpace = 0
+    private var expandedSpace: Int? = null
     private var pickerTabSystem = false
     private var pickerQuery = ""
     private var pickerCustomSpace: Int? = null
@@ -305,50 +306,6 @@ class MainActivity : Activity() {
         ))
         root.addView(spacer(8))
 
-        // Space selector chips
-        val chips = row()
-        for (space in spaces) {
-            val selected = space == currentSpace
-            chips.addView(text(
-                spaceName(space), 14f,
-                if (selected) android.graphics.Color.WHITE else pal.text, true
-            ).apply {
-                background = if (selected) gradientBg() else rounded(pal.surfaceAlt)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.marginEnd = dp(8)
-                layoutParams = lp
-                setOnClickListener {
-                    currentSpace = space
-                    showHome()
-                }
-                setOnLongClickListener {
-                    spaceCardMenu(space, it)
-                    true
-                }
-            })
-        }
-        chips.addView(text("+", 18f, pal.accent, true).apply {
-            background = rounded(pal.surfaceAlt)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            setOnClickListener {
-                val next = (spaces.maxOrNull() ?: 0) + 1
-                busy("Creating space…") {
-                    Engine.waitReady(8000)
-                    Engine.createSpace(next)
-                    val s = Store.spaces(this@MainActivity)
-                    s.add(next)
-                    Store.saveSpaces(this@MainActivity, s)
-                    currentSpace = next
-                    null
-                }
-            }
-        })
-        root.addView(chips)
-        root.addView(spacer(10))
-
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
             val card = column(10).apply { background = rounded(pal.surface, 18) }
             val cardHead = row()
@@ -371,9 +328,22 @@ class MainActivity : Activity() {
                 contentDescription = "Space options"
                 setOnClickListener { spaceCardMenu(space, it) }
             })
+            val expanded = expandedSpace == space
+            cardHead.addView(text(if (expanded) "⌃" else "⌄", 20f, pal.accent, true).apply {
+                setPadding(dp(6), 0, dp(2), 0)
+            })
+            cardHead.setOnClickListener {
+                expandedSpace = if (expanded) null else space
+                currentSpace = space
+                showHome()
+            }
             card.addView(cardHead)
-            card.addView(spacer(12))
-            card.addView(cloneGrid(list, space))
+            card.addView(spacer(8))
+            if (expanded) {
+                card.addView(cloneGrid(list, space))
+            } else {
+                card.addView(cloneStrip(list, space))
+            }
             return card
         }
         when (Prefs.groupBy(this)) {
@@ -423,10 +393,97 @@ class MainActivity : Activity() {
                 gravity = Gravity.BOTTOM or Gravity.END
                 setMargins(0, 0, dp(20), dp(24))
             }
-            setOnClickListener { showPicker() }
+            contentDescription = "New space"
+            setOnClickListener { createSpace() }
         }
         frame.addView(fab)
         setContentView(frame)
+    }
+
+
+    private fun createSpace() {
+        val spaces = Store.spaces(this)
+        val next = (spaces.maxOrNull() ?: -1) + 1
+        busy("Creating space…") {
+            Engine.waitReady(8000)
+            Engine.createSpace(next)
+            val s = Store.spaces(this@MainActivity)
+            s.add(next)
+            Store.saveSpaces(this@MainActivity, s)
+            currentSpace = next
+            expandedSpace = next
+            null
+        }
+    }
+
+    // Compact horizontal strip inside a space card; swipe sideways when
+    // there are many apps. Tap the card header for the full grid.
+    private fun cloneStrip(list: List<CloneRec>, space: Int): HorizontalScrollView {
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (rec in list) strip.addView(cloneCell(rec, dp(84)))
+        val add = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            layoutParams = LinearLayout.LayoutParams(dp(84),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        add.addView(text("+", 30f, android.graphics.Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
+            ).apply { shape = GradientDrawable.OVAL }
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        })
+        add.addView(text("Add", 12f, pal.text).apply { gravity = Gravity.CENTER })
+        add.setOnClickListener {
+            currentSpace = space
+            pickerCustomSpace = space
+            showPicker()
+        }
+        strip.addView(add)
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(strip)
+        }
+    }
+
+    private fun cloneCell(rec: CloneRec, width: Int): LinearLayout {
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            layoutParams = LinearLayout.LayoutParams(width,
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val iconWrap = FrameLayout(this).apply {
+            background = rounded(pal.surfaceAlt, 18,
+                Brand.SPACE_RINGS[rec.userId % Brand.SPACE_RINGS.size])
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        iconWrap.addView(ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
+            try { setImageDrawable(appIcon(rec.pkg)) }
+            catch (_: Exception) {
+                setImageResource(android.R.drawable.sym_def_app_icon)
+            }
+        })
+        cell.addView(iconWrap)
+        cell.addView(text(rec.displayLabel, 12f, pal.text).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        cell.setOnClickListener {
+            exec.execute {
+                Engine.waitReady(8000)
+                if (!Engine.launch(rec.pkg, rec.userId)) runOnUiThread {
+                    toast("Could not launch ${rec.displayLabel}")
+                }
+            }
+        }
+        cell.setOnLongClickListener { cloneOptions(rec, cell); true }
+        return cell
     }
 
     private fun cloneGrid(list: List<CloneRec>, addSpace: Int? = null): GridLayout {
