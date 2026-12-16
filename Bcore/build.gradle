@@ -98,5 +98,6 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation(project(":black-reflection"))
     annotationProcessor(project(":compiler"))
+    compileOnly(project(":hidden-stubs"))
     implementation 'com.github.tiann:FreeReflection:3.2.2'
 }
