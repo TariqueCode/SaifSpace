@@ -21,7 +21,10 @@ object Engine {
         } catch (e: Exception) {
             return false to e.message
         }
-        val r = core.installPackageAsUser(File(info.sourceDir), userId)
+        val splits = info.splitSourceDirs?.map { File(it) } ?: emptyList()
+        val r = if (splits.isEmpty())
+            core.installPackageAsUser(File(info.sourceDir), userId)
+        else core.installPackageAsUser(File(info.sourceDir), splits, userId)
         return r.success to r.msg
     }
 
