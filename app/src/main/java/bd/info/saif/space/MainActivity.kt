@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private var currentSpace = 0
     private var expandedSpace: Int? = null
     private var homeQuery = ""
+    private var appsCache: List<Engine.InstalledApp>? = null
     private var pickerTabSystem = false
     private var pickerQuery = ""
     private var pickerCustomSpace: Int? = null
@@ -642,7 +643,7 @@ class MainActivity : Activity() {
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
             val card = row().apply {
                 background = rounded(pal.surface, 18, pal.divider)
-                setPadding(dp(16), dp(12), dp(4), dp(14))
+                setPadding(dp(18), dp(14), dp(4), dp(14))
                 gravity = Gravity.CENTER_VERTICAL
             }
             val content = LinearLayout(this).apply {
@@ -672,8 +673,7 @@ class MainActivity : Activity() {
                 spaceCardMenu(space, it)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                    gravity = if (expanded) Gravity.TOP else Gravity.CENTER_VERTICAL
-                    if (expanded) topMargin = -dp(8)
+                    gravity = Gravity.CENTER_VERTICAL
                 }
             })
             return card
@@ -1452,7 +1452,7 @@ class MainActivity : Activity() {
         root.addView(spacer(12))
         val actions = row()
         actions.addView(button(
-            "📁 Install from file", true
+            "Install from file", true
         ) { pickFile() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -1510,8 +1510,23 @@ class MainActivity : Activity() {
         root.addView(scroll)
         setContentView(root)
 
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(48), 0, dp(48))
+        }
+        loading.addView(android.widget.ProgressBar(this).apply {
+            indeterminateTintList =
+                android.content.res.ColorStateList.valueOf(pal.accent)
+        })
+        loading.addView(spacer(14))
+        loading.addView(text("Loading your apps…", 14f, pal.textMuted))
+        if (appsCache == null) list.addView(loading)
         exec.execute {
-            val apps = Engine.installedApps(this)
+            val fresh = Engine.installedApps(this)
+            val changed = appsCache?.map { it.pkg } != fresh.map { it.pkg }
+            appsCache = fresh
+            val apps = fresh
                 .filter { it.system == pickerTabSystem }
                 .filter {
                     pickerQuery.isBlank() ||
@@ -1519,6 +1534,7 @@ class MainActivity : Activity() {
                         it.pkg.contains(pickerQuery, true)
                 }
             runOnUiThread {
+                list.removeView(loading)
                 val hotPkgs = listOf(
                     "com.android.chrome", "com.facebook.katana", "com.google.android.gm",
                     "com.instagram.android", "com.facebook.orca", "org.telegram.messenger",
