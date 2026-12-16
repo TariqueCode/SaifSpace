@@ -2517,9 +2517,12 @@ class MainActivity : Activity() {
         root.addView(spacer(12))
         root.addView(button("Capture diagnostics log", true) {
             busy("Capturing") {
-                val out = try {
+                val diag = java.io.File(filesDir, "diagnostics.log")
+                val out = if (diag.exists() && diag.length() > 0)
+                    diag.readText().takeLast(60000)
+                else try {
                     val proc = Runtime.getRuntime().exec(
-                        arrayOf("logcat", "-d", "-t", "800"))
+                        arrayOf("logcat", "-d", "-t", "2000"))
                     proc.inputStream.bufferedReader().readText()
                 } catch (e: Exception) { "logcat failed: ${e.message}" }
                 runOnUiThread {

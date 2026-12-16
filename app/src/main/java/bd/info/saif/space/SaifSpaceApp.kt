@@ -45,6 +45,21 @@ class SaifSpaceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Local diagnostics: keep this app's own logcat in a file so the
+        // user can share it. Never uploaded automatically.
+        try {
+            val logFile = File(filesDir, "diagnostics.log")
+            if (logFile.length() > 2_000_000) logFile.delete()
+            Thread {
+                try {
+                    val proc = Runtime.getRuntime().exec(
+                        arrayOf("logcat", "-v", "time", "*:W"))
+                    proc.inputStream.bufferedReader().forEachLine { line ->
+                        try { logFile.appendText(line + "\n") } catch (_: Exception) {}
+                    }
+                } catch (_: Exception) {}
+            }.apply { isDaemon = true }.start()
+        } catch (_: Exception) {}
         if (engineError != null) return
         val proc = try {
             if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
