@@ -148,7 +148,7 @@ class MainActivity : Activity() {
     private fun popupMenu(anchor: View, items: List<String>, onPick: (Int) -> Unit) {
         val popup = android.widget.ListPopupWindow(this)
         popup.anchorView = anchor
-        popup.width = dp(248)
+        popup.width = dp(216)
         popup.isModal = true
         popup.setBackgroundDrawable(
             getDrawable(
@@ -161,8 +161,8 @@ class MainActivity : Activity() {
             override fun getView(pos: Int, convert: View?, parent: ViewGroup): View {
                 val v = super.getView(pos, convert, parent) as TextView
                 v.setTextColor(pal.text)
-                v.textSize = 14f
-                v.setPadding(dp(16), dp(11), dp(16), dp(11))
+                v.textSize = 13.5f
+                v.setPadding(dp(14), dp(8), dp(14), dp(8))
                 return v
             }
         })
