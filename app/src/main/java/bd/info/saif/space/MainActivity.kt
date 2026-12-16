@@ -69,7 +69,7 @@ class MainActivity : Activity() {
             showHome()
         }
         SaifSpaceApp.engineError?.let { err ->
-            android.app.AlertDialog.Builder(this)
+            android.app.AlertDialog.Builder(this, dialogTheme())
                 .setTitle("Engine failed to start")
                 .setMessage(err + "\n\nDetails saved in Settings > Crash logs.")
                 .setPositiveButton("OK", null).show()
@@ -139,8 +139,20 @@ class MainActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
+    private fun dialogTheme(): Int =
+        if (pal.dark) R.style.Theme_SaifSpace_Dialog_Dark else R.style.Theme_SaifSpace_Dialog_Light
+
     private fun busy(msg: String, after: () -> Unit = { showHome() }, work: () -> String?) {
-        val dlg = AlertDialog.Builder(this).setMessage(msg).setCancelable(false).create()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            addView(android.widget.ProgressBar(this@MainActivity).apply {
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(pal.accent)
+            })
+            addView(text(msg, 15f, pal.text).apply { setPadding(dp(16), 0, 0, 0) })
+        }
+        val dlg = AlertDialog.Builder(this, dialogTheme()).setView(row).setCancelable(false).create()
         dlg.show()
         exec.execute {
             val err = try {
@@ -219,7 +231,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "PIN"
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle(title)
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
@@ -450,7 +462,7 @@ class MainActivity : Activity() {
             "Stop app",
             "Delete clone"
         )
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
             .setItems(items) { _, which ->
                 when (which) {
@@ -491,7 +503,7 @@ class MainActivity : Activity() {
             setSelection(text.length)
             hint = rec.label
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Rename clone")
             .setMessage("Shown in the grid, manage list and shortcut. Empty restores \"${rec.label}\".")
             .setView(input)
@@ -542,7 +554,7 @@ class MainActivity : Activity() {
                 append(rec.signature ?: "—")
             }
             runOnUiThread {
-                AlertDialog.Builder(this)
+                AlertDialog.Builder(this, dialogTheme())
                     .setTitle("Clone info")
                     .setMessage(msg)
                     .setPositiveButton("Close", null)
@@ -563,7 +575,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmClearData(rec: CloneRec, after: () -> Unit) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Clear clone data?")
             .setMessage("${rec.displayLabel} in Space ${rec.userId + 1} will be signed out and reset like a fresh install. The original app is not touched.")
             .setPositiveButton("Clear data") { _, _ ->
@@ -578,7 +590,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDeleteClone(rec: CloneRec, after: () -> Unit) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Delete clone?")
             .setMessage("The clone and its account data in Space ${rec.userId + 1} will be destroyed. The original app is not touched.")
             .setPositiveButton("Delete") { _, _ ->
@@ -668,7 +680,7 @@ class MainActivity : Activity() {
         if (Store.spaces(this).size > 1) {
             items.add("Delete this space")
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("${spaceName(space)} · " +
                 "$count apps")
             .setItems(items.toTypedArray()) { _, which ->
@@ -693,7 +705,7 @@ class MainActivity : Activity() {
             hint = "e.g. Work, Personal, Shop"
             maxLines = 1
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Space name / note")
             .setMessage("Shown on the space card, chip and install screen. Empty restores \"Space ${space + 1}\".")
             .setView(input)
@@ -711,7 +723,7 @@ class MainActivity : Activity() {
             toast("${spaceName(space)} has no apps to uninstall")
             return
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Uninstall all apps in ${spaceName(space)}?")
             .setMessage("${inSpace.size} clone(s) and their account data in ${spaceName(space)} will be destroyed. " +
                     "The space itself and every other space stay, and the original apps are not touched.")
@@ -735,7 +747,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDeleteSpace(space: Int) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Delete ${spaceName(space)}?")
             .setMessage("The space and all clones in it will be destroyed.")
             .setPositiveButton("Delete") { _, _ ->
@@ -956,7 +968,7 @@ class MainActivity : Activity() {
         ) + spaces.map {
             spaceName(it) to it
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Install into space")
             .setSingleChoiceItems(
                 options.map { it.first }.toTypedArray(),
@@ -976,7 +988,7 @@ class MainActivity : Activity() {
             "Space",
             "Import from file"
         )
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -1117,7 +1129,7 @@ class MainActivity : Activity() {
         }
         if (requestCode == 42 && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
-            val dlg = AlertDialog.Builder(this)
+            val dlg = AlertDialog.Builder(this, dialogTheme())
                 .setMessage("Reading package…")
                 .setCancelable(false).create()
             dlg.show()
@@ -1155,7 +1167,7 @@ class MainActivity : Activity() {
                 append(plan.systemFingerprint)
             }
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Install from file")
             .setMessage(msg)
             .setPositiveButton("Install") { _, _ ->
@@ -1196,7 +1208,7 @@ class MainActivity : Activity() {
             else "Show hidden apps",
             "Stop all clones"
         )
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> showManageApps()
@@ -1235,7 +1247,7 @@ class MainActivity : Activity() {
             "Flat list" to "flat",
             "By app" to "app"
         )
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Group by")
             .setSingleChoiceItems(
                 options.map { it.first }.toTypedArray(),
@@ -1267,7 +1279,7 @@ class MainActivity : Activity() {
             addView(seek)
             addView(text("2 – 6", 13f, pal.textMuted).apply { gravity = Gravity.CENTER })
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("Apps per row")
             .setView(box)
             .setPositiveButton("Apply") { _, _ ->
@@ -1387,7 +1399,7 @@ class MainActivity : Activity() {
                 if (selected.isEmpty()) {
                     toast("Nothing selected")
                 } else {
-                    AlertDialog.Builder(this)
+                    AlertDialog.Builder(this, dialogTheme())
                         .setTitle("Delete ${selected.size} clone(s)?")
                         .setMessage("The selected clones and their account data will be destroyed. Original apps are not touched.")
                         .setPositiveButton("Delete") { _, _ ->
@@ -1420,7 +1432,7 @@ class MainActivity : Activity() {
             "Stop app",
             "Delete clone"
         )
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
             .setItems(items) { _, which ->
                 when (which) {
@@ -1780,7 +1792,7 @@ class MainActivity : Activity() {
     }
 
     private fun choose(title: String, options: List<Pair<String, String>>, apply: (String) -> Unit) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle(title)
             .setItems(options.map { it.first }.toTypedArray()) { _, i ->
                 apply(options[i].second)
@@ -2135,10 +2147,6 @@ class MainActivity : Activity() {
             frame.addView(portrait)
             addView(frame)
             addView(spacer(10))
-            frame.alpha = 0f
-            frame.scaleX = 0.94f
-            frame.scaleY = 0.94f
-            frame.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650).start()
             addView(text("Saif Al-Islam", 20f, pal.text, true).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             })
