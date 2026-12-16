@@ -907,6 +907,22 @@ class MainActivity : Activity() {
         return grid
     }
 
+
+    private fun cloneNextSpace(rec: CloneRec) {
+        busy("Cloning ${rec.displayLabel} to next space…") {
+            Engine.waitReady(10000)
+            val target = resolveTarget(rec.pkg, rec.userId)
+            val (ok, msg) = Engine.cloneInstalled(this, rec.pkg, target)
+            if (!ok) return@busy msg ?: "Clone failed"
+            val all = Store.clones(this)
+            all.removeAll { it.pkg == rec.pkg && it.userId == target }
+            all.add(rec.copy(userId = target, hidden = false))
+            Store.save(this, all)
+            ensureGms(target, rec.pkg)
+            null
+        }
+    }
+
     private fun cloneOptions(rec: CloneRec, anchor: View) {
         val items = listOf(
             "Rename clone",
@@ -916,10 +932,11 @@ class MainActivity : Activity() {
             "Create home-screen shortcut",
             if (rec.hidden) "Unhide from secret zone" else "Hide in secret zone",
             "Notifications: ${if (rec.notifications) "On" else "Off"}",
-            "Update from installed app",
+            "Repair app (reinstall clone)",
+            "Clone next space",
             "Clear cache",
             "Clear data",
-            "Stop app",
+            "Force stop",
             "Delete clone"
         )
         popupMenu(anchor, items) { which ->
@@ -939,10 +956,14 @@ class MainActivity : Activity() {
                     showHome()
                 }
                 7 -> updateClone(rec)
-                8 -> clearCloneCache(rec) { showHome() }
-                9 -> confirmClearData(rec) { showHome() }
-                10 -> exec.execute { Engine.stop(rec.pkg, rec.userId) }
-                11 -> confirmDeleteClone(rec) { showHome() }
+                8 -> cloneNextSpace(rec)
+                9 -> clearCloneCache(rec) { showHome() }
+                10 -> confirmClearData(rec) { showHome() }
+                11 -> {
+                    exec.execute { Engine.stop(rec.pkg, rec.userId) }
+                    toast("${rec.displayLabel} stopped")
+                }
+                12 -> confirmDeleteClone(rec) { showHome() }
             }
         }
     }
@@ -2173,7 +2194,7 @@ class MainActivity : Activity() {
             "Rename clone",
             "Clear cache",
             "Clear data",
-            "Stop app",
+            "Force stop",
             "Delete clone"
         )
         AlertDialog.Builder(this, dialogTheme())
