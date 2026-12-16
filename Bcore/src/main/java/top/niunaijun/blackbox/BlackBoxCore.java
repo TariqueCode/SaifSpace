@@ -1262,12 +1262,6 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     @Override
-
-    @Override
-
-
-
-    @Override
     public String getHostPackageName() {
         return mClientConfiguration.getHostPackageName();
     }
