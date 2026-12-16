@@ -1,5 +1,6 @@
 package top.niunaijun.blackbox.fake.delegate;
 
+import android.app.IBinderSession;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -51,6 +52,13 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     @Override
     public void connected(ComponentName name, IBinder service) throws RemoteException {
         connected(name, service, false);
+    }
+
+    // Android 17 added this overload; without it binder calls crash with
+    // AbstractMethodError and cloned apps stay on a blank screen.
+    public void connected(ComponentName name, IBinder service,
+                          IBinderSession session, boolean dead) throws RemoteException {
+        connected(name, service, dead);
     }
 
     public void connected(ComponentName name, IBinder service, boolean dead) throws RemoteException {
