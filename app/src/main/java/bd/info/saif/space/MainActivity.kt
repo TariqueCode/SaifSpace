@@ -156,11 +156,11 @@ class MainActivity : Activity() {
 
     // Compact menu anchored to the tapped ⋮, opening beside it inside the
     // card — never a big centred dialog. Same themed surface everywhere.
-    private fun popupMenu(anchor: View, items: List<String>, onPick: (Int) -> Unit) {
+    private fun popupMenu(anchor: View, items: List<String>, icons: List<Int>? = null, onPick: (Int) -> Unit) {
         val popup = android.widget.ListPopupWindow(this)
         popup.anchorView = anchor
-        popup.width = dp(216)
-        popup.horizontalOffset = -(dp(216) - anchor.width)
+        popup.width = dp(if (icons != null) 248 else 216)
+        popup.horizontalOffset = -(dp(if (icons != null) 248 else 216) - anchor.width)
         popup.isModal = true
         popup.setBackgroundDrawable(
             getDrawable(
@@ -174,7 +174,15 @@ class MainActivity : Activity() {
                 val v = super.getView(pos, convert, parent) as TextView
                 v.setTextColor(pal.text)
                 v.textSize = 13.5f
-                v.setPadding(dp(14), dp(8), dp(14), dp(8))
+                v.setPadding(dp(14), dp(9), dp(14), dp(9))
+                val iconRes = icons?.getOrNull(pos)
+                if (iconRes != null) {
+                    val d = getDrawable(iconRes)?.mutate()
+                    d?.setTint(pal.accent)
+                    d?.setBounds(0, 0, dp(20), dp(20))
+                    v.setCompoundDrawables(d, null, null, null)
+                    v.compoundDrawablePadding = dp(12)
+                }
                 return v
             }
         })
@@ -541,7 +549,6 @@ class MainActivity : Activity() {
             toast("Theme: ${next.replaceFirstChar { it.uppercase() }}")
             showHome()
         })
-        head.addView(icon(R.drawable.ic_settings, "Settings") { showSettings() })
         head.addView(icon(R.drawable.ic_more, "More options") { homeOverflow(it) })
         root.addView(head)
         if (homeQuery.isNotEmpty()) {
@@ -1843,31 +1850,68 @@ class MainActivity : Activity() {
     // ---------- home overflow / manage / notifications ----------
 
     private fun homeOverflow(anchor: View) {
-        // Only actions a clone user actually reaches for. Files, Share,
-        // Settings (already the gear) and Restart engine (same as stop
-        // all) were removed in the 2026-12-16 curation pass.
         val items = listOf(
+            "Files",
+            "Settings",
             "Manage apps",
             "Notifications",
             "Group by",
             "Apps per row",
-            if (Prefs.showHidden(this)) "Hide hidden apps"
-            else "Show hidden apps",
-            "Stop all clones"
+            if (Prefs.showHidden(this)) "Hide hidden apps" else "Show hidden apps",
+            "Restart engine",
+            "Share",
+            "About"
         )
-        popupMenu(anchor, items) { which ->
-                when (which) {
-                    0 -> showManageApps()
-                    1 -> showNotifications()
-                    2 -> chooseGroupBy()
-                    3 -> chooseAppsPerRow()
-                    4 -> {
-                        Prefs.setShowHidden(this, !Prefs.showHidden(this))
-                        showHome()
-                    }
-                    5 -> stopAllClones()
+        val icons = listOf(
+            R.drawable.ic_folder, R.drawable.ic_settings, R.drawable.ic_apps,
+            R.drawable.ic_bell, R.drawable.ic_group, R.drawable.ic_rows,
+            R.drawable.ic_eye, R.drawable.ic_restart, R.drawable.ic_share,
+            R.drawable.ic_info
+        )
+        popupMenu(anchor, items, icons) { which ->
+            when (which) {
+                0 -> showFiles()
+                1 -> showSettings()
+                2 -> showManageApps()
+                3 -> showNotifications()
+                4 -> chooseGroupBy()
+                5 -> chooseAppsPerRow()
+                6 -> {
+                    Prefs.setShowHidden(this, !Prefs.showHidden(this))
+                    showHome()
                 }
+                7 -> stopAllClones()
+                8 -> shareApp()
+                9 -> showAbout()
+            }
         }
+    }
+
+    private fun showFiles() {
+        ensureExternalFolders()
+        val base = java.io.File(
+            android.os.Environment.getExternalStorageDirectory(), "SaifSpace")
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle("Files")
+            .setMessage(
+                "SaifSpace folder:\n${base.absolutePath}\n\n" +
+                    "Clone exports live in data/<Space name>/<package>. " +
+                    "Open it from your file manager, or export a clone " +
+                    "from its long-press menu.")
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun shareApp() {
+        try {
+            startActivity(Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT,
+                        "SaifSpace — every premium feature free, no ads. " +
+                            "https://github.com/TariqueCode/SaifSpace/releases")
+                }, "Share SaifSpace"))
+        } catch (_: Exception) {}
     }
 
     private fun stopAllClones() {
@@ -2445,12 +2489,18 @@ class MainActivity : Activity() {
         val root = column()
         root.addView(header("Settings") { showHome() })
         root.addView(spacer(14))
+        root.addView(text("Appearance", 12f, pal.accent, true).apply {
+            setPadding(dp(4), dp(10), 0, dp(6))
+        })
         root.addView(settingRow("Theme", Prefs.themeMode(this)) {
             choose("Theme", listOf(
                 "Device" to "device",
                 "Dark" to "dark",
                 "Light" to "light"
             )) { Prefs.setThemeMode(this, it) }
+        })
+        root.addView(text("Privacy", 12f, pal.accent, true).apply {
+            setPadding(dp(4), dp(10), 0, dp(6))
         })
         val bioRow = row().apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -2471,6 +2521,9 @@ class MainActivity : Activity() {
         root.addView(bioRow)
         root.addView(settingRow("Secret zone", "›") {
             askPin("Secret zone") { showSecret() }
+        })
+        root.addView(text("Clones", 12f, pal.accent, true).apply {
+            setPadding(dp(4), dp(10), 0, dp(6))
         })
         root.addView(settingRow(
             "Google services in Space ${currentSpace + 1}",
@@ -2494,6 +2547,9 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 toast("Open system Settings to grant access")
             }
+        })
+        root.addView(text("Backup", 12f, pal.accent, true).apply {
+            setPadding(dp(4), dp(10), 0, dp(6))
         })
         root.addView(settingRow("Backup configuration", "›") {
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -2573,6 +2629,9 @@ class MainActivity : Activity() {
             }
         })
         root.addView(keepRow)
+        root.addView(text("System", 12f, pal.accent, true).apply {
+            setPadding(dp(4), dp(10), 0, dp(6))
+        })
         root.addView(settingRow("Crash logs", "›") { showCrashLogs() })
         root.addView(settingRow(
             "Permission management", "›") { showPermissions() })
@@ -2583,9 +2642,6 @@ class MainActivity : Activity() {
                     Uri.parse("package:$packageName")))
             } catch (_: Exception) {
             }
-        })
-        root.addView(settingRow("About & Developer", "›") {
-            showAbout()
         })
         scroll.addView(root)
         setContentView(scroll)
