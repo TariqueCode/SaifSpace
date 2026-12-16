@@ -38,15 +38,16 @@ jobs:
           cp /tmp/emptydex/empty.jar "$GITHUB_WORKSPACE/Bcore/src/main/assets/empty.jar"
           ls -l "$GITHUB_WORKSPACE/Bcore/src/main/assets/empty.jar"
 
-      - name: Decode signing keystore (if secrets present)
+      - name: Decode signing keystore (encrypted asset + secret passphrase)
         env:
-          KEYSTORE_B64_1: ${{ secrets.KEYSTORE_B64_1 }}
-          KEYSTORE_B64_2: ${{ secrets.KEYSTORE_B64_2 }}
-          KEYSTORE_B64_3: ${{ secrets.KEYSTORE_B64_3 }}
-          KEYSTORE_B64_4: ${{ secrets.KEYSTORE_B64_4 }}
+          SIGN_PASS: ${{ secrets.SIGN_PASS }}
         run: |
-          if [ -n "$KEYSTORE_B64_1" ] && [ -n "$KEYSTORE_B64_4" ]; then
-            printf '%s%s%s%s' "$KEYSTORE_B64_1" "$KEYSTORE_B64_2" "$KEYSTORE_B64_3" "$KEYSTORE_B64_4" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks" || true
+          if [ -n "$SIGN_PASS" ]; then
+            curl -sL -o "$RUNNER_TEMP/keystore.enc" \
+              "https://github.com/TariqueCode/SaifSpace/releases/download/signing/keystore.enc"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+              -in "$RUNNER_TEMP/keystore.enc" -out "$RUNNER_TEMP/release.jks" \
+              -pass pass:"$SIGN_PASS" || true
             if echo "848957026f241d9be2f6e68c301e33f09f078d155e34e850a1c454d3ac2703f0  $RUNNER_TEMP/release.jks" | sha256sum -c -; then
               echo "OWNER SIGNING ACTIVE: keystore checksum verified"
               echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
@@ -56,7 +57,7 @@ jobs:
               echo "SIGNING=debug-fallback" >> "$GITHUB_ENV"
             fi
           else
-            echo "::warning::No keystore secrets - APK will be DEBUG-signed, not for release."
+            echo "::warning::No SIGN_PASS secret - APK will be DEBUG-signed."
             echo "SIGNING=debug-fallback" >> "$GITHUB_ENV"
           fi
 
