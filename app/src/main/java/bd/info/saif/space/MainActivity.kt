@@ -132,10 +132,7 @@ class MainActivity : Activity() {
     private fun header(title: String, back: (() -> Unit)? = null): LinearLayout {
         val r = row()
         if (back != null) {
-            r.addView(text("‹", 30f, pal.accent, true).apply {
-                setPadding(dp(4), 0, dp(12), 0)
-                setOnClickListener { back() }
-            })
+            r.addView(icon(R.drawable.ic_back, "Back") { back() })
         }
         r.addView(text(title, 24f, pal.text, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -431,8 +428,10 @@ class MainActivity : Activity() {
         scroll.addView(root)
         frame.addView(scroll)
 
-        val fab = text("+", 34f, android.graphics.Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
+        val fab = ImageView(this).apply {
+            setImageResource(R.drawable.ic_plus)
+            setColorFilter(android.graphics.Color.WHITE)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
             ).apply { shape = GradientDrawable.OVAL }
@@ -475,8 +474,10 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(84),
                 ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        add.addView(text("+", 30f, android.graphics.Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
+        add.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_plus)
+            setColorFilter(android.graphics.Color.WHITE)
+            setPadding(dp(15), dp(15), dp(15), dp(15))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
             ).apply { shape = GradientDrawable.OVAL }
@@ -584,8 +585,10 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(8), dp(4), dp(8))
                 layoutParams = GridLayout.LayoutParams().apply { width = cellW }
             }
-            cell.addView(text("+", 34f, android.graphics.Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
+            cell.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_plus)
+                setColorFilter(android.graphics.Color.WHITE)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
                 ).apply { shape = GradientDrawable.OVAL }
@@ -1078,10 +1081,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), dp(12), dp(4))
             setOnClickListener { choosePickerSpace() }
         })
-        spaceLine.addView(text("⋮", 24f, pal.accent, true).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "More options"
-            setOnClickListener { pickerOverflow(it) }
+        spaceLine.addView(icon(R.drawable.ic_more, "More options") {
+            pickerOverflow(it)
         })
         root.addView(spaceLine)
         if (pickerMulti) {
@@ -1963,10 +1964,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column()
         val head = header("Crash logs") { showSettings() }
-        head.addView(text("↗", 22f, pal.accent, true).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "Share crash log"
-            setOnClickListener {
+        head.addView(icon(R.drawable.ic_share, "Share crash log") {
                 if (content.isBlank()) {
                     toast("Nothing to share")
                 } else try {
@@ -1977,15 +1975,10 @@ class MainActivity : Activity() {
                         }, "Share crash log"))
                 } catch (_: Exception) {
                 }
-            }
         })
-        head.addView(text("🗑", 20f, pal.accent).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "Clear crash logs"
-            setOnClickListener {
-                file.delete()
-                showCrashLogs()
-            }
+        head.addView(icon(R.drawable.ic_delete, "Clear crash logs") {
+            file.delete()
+            showCrashLogs()
         })
         root.addView(head)
         root.addView(spacer(12))
