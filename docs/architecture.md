@@ -126,7 +126,7 @@ Engine.signatureInfo(pkgOrFile): fingerprint + matchesSystem
 
 ## Design rules (locked with the logo, 2026-12-16)
 
-Logo supplied by Saif, byte-for-byte (`logo.png`), never recolored.
+Logo supplied by Saif as a transparent PNG, byte-for-byte (`logo.png`), never recolored and NEVER given a background anywhere (app, launcher, README).
 Color language and tokens in `docs/brand.md`: black/deep-navy surfaces,
 cyan-to-magenta signature gradient, cyan ring = original account,
 magenta ring = clone. **No animations anywhere** - instant state

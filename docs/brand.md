@@ -1,11 +1,11 @@
 # SaifSpace brand & design system
 
-Logo: supplied by Saif 2026-12-16, kept byte-for-byte as `logo.png`
+Logo: supplied by Saif 2026-12-16 as a transparent PNG, kept byte-for-byte as `logo.png`. NEVER add/set any background behind the logo - not in the app, launcher icons, README or anywhere; transparency is preserved exactly as supplied
 (1254x1254, SHA-256
-4db77269cb179a9c439a3ca5cd2e558b0f15f5ef1e4b6e44e9557ff04add44a9).
-Two phones - cyan/blue and magenta/purple - bound by an infinity ribbon
-on black. Never recolor, re-matte or redraw it. Launcher icons are
-resized WebP copies only (all densities together ~37 KB).
+9a17698e6f0d12adfec74f0cc120dd49ce6c51127c108bcd98a4644ae7cb8377).
+Two phones - cyan/blue and magenta/purple - bound by an infinity ribbon,
+transparent background. Never recolor, re-matte or redraw it. Launcher icons are
+resized WebP copies only (transparent, no background added).
 
 ## Color language (sampled from the logo)
 
