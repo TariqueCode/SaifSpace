@@ -53,7 +53,7 @@ jobs:
 
       - name: Generate BR reflection sources (processor not invoked by AGP)
         run: |
-          ./gradlew :compiler:jar :black-reflection:jar --stacktrace
+          ./gradlew :compiler:jar :black-reflection:jar :hidden-stubs:jar --stacktrace
           JAVAPOET=$(find ~/.gradle/caches -name 'javapoet-1.13.0.jar' | head -1)
           AUTOSVC=$(find ~/.gradle/caches -name 'auto-service-annotations-*.jar' | head -1)
           echo "javapoet=$JAVAPOET autosvc=$AUTOSVC"
@@ -63,7 +63,7 @@ jobs:
           javac -proc:only \
             -processor top.niunaijun.blackreflection.BlackReflectionProcessor \
             -processorpath "compiler/build/libs/compiler.jar:black-reflection/build/libs/black-reflection.jar:$JAVAPOET:$AUTOSVC" \
-            -cp "$ANDROID_HOME/platforms/android-35/android.jar:black-reflection/build/libs/black-reflection.jar" \
+            -cp "$ANDROID_HOME/platforms/android-35/android.jar:black-reflection/build/libs/black-reflection.jar:hidden-stubs/build/libs/hidden-stubs.jar" \
             -s /tmp/brgen -d /tmp/brclasses @/tmp/black-sources.txt || true
           GEN=$(find /tmp/brgen -name '*.java' | wc -l); echo "generated=$GEN"; test "$GEN" -gt 100
           find /tmp/brgen -name '*.java' | wc -l
