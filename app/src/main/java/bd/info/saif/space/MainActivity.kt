@@ -673,7 +673,8 @@ class MainActivity : Activity() {
                 spaceCardMenu(space, it)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                    gravity = Gravity.CENTER_VERTICAL
+                    gravity = Gravity.TOP
+                    topMargin = -dp(6)
                 }
             })
             return card
