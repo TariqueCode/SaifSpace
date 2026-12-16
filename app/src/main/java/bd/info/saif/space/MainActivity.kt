@@ -673,7 +673,21 @@ class MainActivity : Activity() {
     }
 
 
+    private fun firstEmptySpace(): Int? {
+        val clones = Store.clones(this)
+        return Store.spaces(this).firstOrNull { s ->
+            clones.none { it.userId == s }
+        }
+    }
+
     private fun createSpace() {
+        val empty = firstEmptySpace()
+        if (empty != null) {
+            expandedSpace = empty
+            toast("${spaceName(empty)} is empty — fill it first")
+            showHome()
+            return
+        }
         val spaces = Store.spaces(this)
         val next = (spaces.maxOrNull() ?: -1) + 1
         busy("Creating space…") {
@@ -1194,6 +1208,7 @@ class MainActivity : Activity() {
         val items = mutableListOf(
             "Install app in ${spaceName(space)}",
             "Rename space",
+            "Reset space (clear all data)",
             "Uninstall all apps in this space"
         )
         if (Store.spaces(this).size > 1) {
@@ -1207,8 +1222,9 @@ class MainActivity : Activity() {
                     showPicker()
                 }
                 1 -> editSpaceNote(space)
-                2 -> confirmUninstallAllInSpace(space)
-                3 -> confirmDeleteSpace(space)
+                2 -> confirmResetSpace(space)
+                3 -> confirmUninstallAllInSpace(space)
+                4 -> confirmDeleteSpace(space)
             }
         }
     }
@@ -1232,6 +1248,29 @@ class MainActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 Prefs.setSpaceNote(this, space, input.text.toString())
                 showHome()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+
+    private fun confirmResetSpace(space: Int) {
+        val inSpace = Store.clones(this).filter { it.userId == space }
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle("Reset ${spaceName(space)}?")
+            .setMessage(
+                "All account data of ${inSpace.size} clone(s) in " +
+                    "${spaceName(space)} will be cleared for a fresh start. " +
+                    "The apps stay installed in the space.")
+            .setPositiveButton("Reset") { _, _ ->
+                busy("Resetting ${spaceName(space)}…") {
+                    Engine.waitReady(8000)
+                    for (rec in inSpace) {
+                        try { Engine.clearData(rec.pkg, rec.userId) }
+                        catch (_: Exception) {}
+                    }
+                    null
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -1544,6 +1583,12 @@ class MainActivity : Activity() {
     private fun resolveTarget(pkg: String, target: Int): Int {
         val exists = Store.clones(this).any { it.pkg == pkg && it.userId == target }
         if (!exists) return target
+        firstEmptySpace()?.let { empty ->
+            runOnUiThread {
+                toast("Already in ${spaceName(target)} — using ${spaceName(empty)}")
+            }
+            return empty
+        }
         val spaces = Store.spaces(this)
         val next = (spaces.maxOrNull() ?: -1) + 1
         Engine.createSpace(next)
