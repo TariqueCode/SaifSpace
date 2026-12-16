@@ -87,7 +87,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (onPermissionScreen) showPermissions()
+        if (onPermissionScreen) showPermissionGate()
     }
 
     // ---------- generic view helpers (instant state, zero animation) ----------
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
     private fun essentialPermissionsGranted(): Boolean =
         permItems().filter { it.essential }.all { it.granted() }
 
-    private fun showPermissions() {
+    private fun showPermissionGate() {
         onPermissionScreen = true
         pal = Prefs.palette(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
@@ -482,7 +482,7 @@ class MainActivity : Activity() {
                 showHome()
             } else {
                 toast("Required permissions are still missing")
-                showPermissions()
+                showPermissionGate()
             }
         })
         scroll.addView(root)
@@ -492,7 +492,7 @@ class MainActivity : Activity() {
     // ---------- home ----------
 
     private fun showHome() {
-        if (!essentialPermissionsGranted()) { showPermissions(); return }
+        if (!essentialPermissionsGranted()) { showPermissionGate(); return }
         onPermissionScreen = false
         pal = Prefs.palette(this)
         val spaces = Store.spaces(this)
