@@ -1,37 +1,45 @@
 feature,area,priority,original,clone,notes
-Clone an installed app into an isolated second copy,core,must,yes,no,Route B virtualization chosen by Saif 2026-12-16 = many clones
-Install any app package from file inside the space (APK XAPK APKM APKS ZIP),core,must,yes,no,Saif explicit key feature 2026-12-16; verified S04b screenshot
-Install a package whose signature differs from the system-installed copy without uninstalling it,core,must,yes,no,Virtual package registry avoids signature conflict; show fingerprint and warn when it differs from system copy
-Second account stays logged in and online simultaneously,core,must,yes,no,Data of both accounts never mixes
-Home grid of clones with one-tap launch,core,must,yes,no,S03
-Add-app picker listing installed clonable apps,core,must,yes,no,S04; needs QUERY_ALL_PACKAGES justification on Play
-Clone creation progress with clear failure reason,core,must,yes,no,S05 S16
-Delete a clone and its data without touching the original,core,must,yes,no,F05 with destructive confirm
-Home-screen shortcut for a clone with badge,core,must,yes,no,F04
-Clone notifications delivered independently,core,must,yes,no,F07 incl battery-whitelist guidance
-No root required,core,must,yes,no,Both routes
-Fast switch between original and clone,core,should,yes,no,F03
-Privacy / secret zone hiding clones behind a lock,privacy,must,yes,no,"S08; personal PIN lock only; premium in original, free in SaifSpace"
-Security lock PIN pattern or biometric,privacy,must,yes,no,"S09; premium in original, free in SaifSpace"
-Per-clone notification on/off,settings,should,yes,no,S11
-Storage size per clone with clear cache/data,settings,should,yes,no,S12
-Help FAQ and feedback,settings,should,yes,no,S14
-Works on current Android versions,compat,should,yes,no,Route A inherits system support; Route B needs per-release patches
-Clone the same app more than twice (unlimited accounts),core,must,yes,no,"Premium in original; free and ungated in SaifSpace, Route B engine"
-Custom layout / themes for the clone grid,ui,could,yes,no,Seen in competitor changelog
-Language selection,settings,could,yes,no,S10
+Clone an installed app into an isolated second copy,core,must,yes,yes,Route B virtualization chosen by Saif 2026-12-16 = many clones
+Install any app package from file inside the space (APK XAPK APKM APKS ZIP),core,must,yes,yes,Saif explicit key feature 2026-12-16; verified S04b screenshot
+Install a package whose signature differs from the system-installed copy without uninstalling it,core,must,yes,yes,Virtual package registry avoids signature conflict; show fingerprint and warn when it differs from system copy
+Second account stays logged in and online simultaneously,core,must,yes,partial,"Data of both accounts never mixes; built in source, device/CI verification pending"
+Home grid of clones with one-tap launch,core,must,yes,yes,S03
+Add-app picker listing installed clonable apps,core,must,yes,yes,S04; needs QUERY_ALL_PACKAGES justification on Play
+Clone creation progress with clear failure reason,core,must,yes,yes,S05 S16
+Delete a clone and its data without touching the original,core,must,yes,yes,F05 with destructive confirm
+Home-screen shortcut for a clone with badge,core,must,yes,yes,F04
+Clone notifications delivered independently,core,must,yes,partial,"F07 incl battery-whitelist guidance; built in source, device/CI verification pending"
+No root required,core,must,yes,yes,Both routes
+Fast switch between original and clone,core,should,yes,yes,F03
+Privacy / secret zone hiding clones behind a lock,privacy,must,yes,yes,"S08; personal PIN lock only; premium in original, free in SaifSpace"
+Security lock PIN pattern or biometric,privacy,must,yes,yes,"S09; premium in original, free in SaifSpace"
+Per-clone notification on/off,settings,should,yes,partial,"S11; built in source, device/CI verification pending"
+Storage size per clone with clear cache/data,settings,should,yes,yes,S12
+Help FAQ and feedback,settings,should,yes,yes,S14
+Works on current Android versions,compat,should,yes,partial,"Route A inherits system support; Route B needs per-release patches; built in source, device/CI verification pending"
+Clone the same app more than twice (unlimited accounts),core,must,yes,yes,"Premium in original; free and ungated in SaifSpace, Route B engine"
+Custom layout / themes for the clone grid,ui,could,yes,yes,Seen in competitor changelog
+English-only UI (no language selection),settings,could,no,yes,Saif 2026-12-16: app language is English only; language setting removed
 VIP subscription for premium features,monetization,skip,yes,skip,SaifSpace has no VIP tier: every premium feature is free for everyone (Saif 2026-12-16)
-Backup / export clone list (not account data),settings,could,no,no,Our addition; original shows no cloud account
+Backup / export clone list (not account data),settings,could,no,yes,Our addition; original shows no cloud account
 Original virtualization engine and compatibility patches,engine,skip,yes,skip,Their proprietary moat; clean-room only
 Repackaging third-party APKs with new package and signature,engine,skip,no,skip,Signature and terms violation
 Bypassing REQUIRE_SECURE_ENV banking or Play Integrity checks,compat,skip,no,skip,Report unsupported honestly instead
 Their brand name icon and store listing,brand,skip,yes,skip,Rebuild under Saif own brand
 Their VIP payment base and ad network accounts,monetization,skip,yes,skip,Not transferable
 Stealth hiding from device owner or MDM,privacy,skip,no,skip,Out of scope by design
-Multiple spaces each with own clone set,core,must,yes,no,Space 1/2/3 cards; verified S03 space badge
-Completely ad-free with no ad SDKs,monetization,must,no,no,Saif explicit 2026-12-16; original sells ad-free as premium
-Open source Apache-2.0 with attribution notices,release,must,no,no,Saif explicit 2026-12-16
-Non-debuggable signed release APK,release,must,yes,no,"debuggable=false explicit, R8, Tarique keystore via GitHub Secrets, verified on shipped APK"
-All premium features free with no paywall or gates,monetization,must,no,no,Saif explicit 2026-12-16
-Bengali and English UI with light dark device themes,ui,must,unknown,no,Saif app-line standard
-In-app updater from own release channel,release,should,unknown,no,"Sideload distribution, no Play"
+Multiple spaces each with own clone set,core,must,yes,yes,Space 1/2/3 cards; verified S03 space badge
+Completely ad-free with no ad SDKs,monetization,must,no,yes,Saif explicit 2026-12-16; original sells ad-free as premium
+Open source Apache-2.0 with attribution notices,release,must,no,yes,Saif explicit 2026-12-16
+Non-debuggable signed release APK,release,must,yes,partial,"debuggable=false explicit, R8, Tarique keystore via GitHub Secrets, verified on shipped APK; built in source, device/CI verification pending"
+All premium features free with no paywall or gates,monetization,must,no,yes,Saif explicit 2026-12-16
+English UI with light dark device themes,ui,must,unknown,yes,English only per Saif 2026-12-16; Dark/Light/Device themes
+In-app updater from own release channel,release,should,unknown,partial,"Sideload distribution, no Play; built in source, device/CI verification pending"
+Rename a clone with a custom label,core,should,no,yes,Saif curation 2026-12-16; shown in grid manage notifications shortcut; empty restores original
+Clone info with signature fingerprint and storage,core,should,partial,yes,Package space source version storage/cache created date fingerprint matches-system
+Update a clone from the installed app,core,should,no,partial,Re-installs installed build into same space keeping data dir; engine behaviour needs device proof
+Stop all clones at once,core,could,partial,yes,Home overflow action
+Storage summary across all clones,settings,could,no,yes,Manage apps header total storage and cache
+Keep clones online foreground service,core,should,no,partial,Optional low-priority notification; OEM may still kill; device proof pending
+Space card menu (install here / name-note / uninstall all in space),core,should,yes,yes,"Space note persisted, shown on card chip picker manage notifications; uninstall-all confirms naming the space and keeps other spaces"
+Device profile identifier randomize (Device ID Android ID MAC serial build props),privacy,skip,yes,skip,Deliberately excluded: identifier spoofing stripped from engine; SaifSpace reports the real device honestly

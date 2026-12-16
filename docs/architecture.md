@@ -29,7 +29,7 @@ item below ships ungated:
 8. Per-clone notification management (on/off, space-level defaults)
 9. Per-clone storage management (size, clear cache, clear data)
 10. Custom layout: grid density, icon size, space card arrangement, themes
-    (light/dark/device), Bengali + English UI
+    (light/dark/device), English-only UI (Saif, 2026-12-16)
 11. Home-screen shortcuts per clone with space badge
 12. Fast account switching, clone search, A-Z picker with HOT section
 13. GMS support inside space (install Google services into a space where
@@ -72,7 +72,7 @@ Clone      id, space_id FK -> Space (cascade), virtual_user_id,
            split_count, data_size_bytes, notifications_enabled,
            shortcut_created, sort_order, status (ready|broken|updating),
            created_at, last_launched_at
-Settings   singleton: language (bn|en|device), theme, grid_columns,
+Settings   singleton: theme, grid_columns,
            icon_size, notification_master, lock_type, pin_hash,
            battery_whitelist_ack, update_check_enabled
 ImportJob  id, file_name, format (apk|xapk|apkm|apks|zip), package_name,
@@ -106,7 +106,7 @@ Engine.signatureInfo(pkgOrFile): fingerprint + matchesSystem
    clone of same app, different-signature file install, notifications,
    reboot persistence, delete safety.
 2. **Must-haves:** spaces, unlimited clones, shortcuts, search, per-clone
-   notifications/storage, signature warning UI, BN/EN, themes.
+   notifications/storage, signature warning UI, English-only UI, themes.
 3. **Premium set:** secret zone, PIN/biometric lock, custom layout,
    backup/restore config, GMS manager, in-app updater, About/licences.
 4. **Hardening:** OEM battery guidance, broken-clone repair flow,

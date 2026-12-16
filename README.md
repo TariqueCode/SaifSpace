@@ -21,7 +21,7 @@ feature free, no ads, open source.
   differs from the system copy.
 - Secret zone and PIN/biometric lock, per-clone notification and storage
   management, home-screen shortcuts, custom layout and themes,
-  Bengali and English.
+  English-only interface.
 - Completely ad-free. No analytics, no tracking, no account, no backend:
   clone data never leaves the phone.
 
@@ -35,11 +35,13 @@ Compatibility varies by Android version, device maker and target app.
 
 ## Status
 
-Under active development. Architecture and feature specification:
-`docs/` in this repository. Release builds are non-debuggable and signed
-with the developer's permanent key; distribution is by direct APK
-download (the virtualization engine requires an older target SDK, so
-Google Play distribution is not possible).
+Source built locally: host app, vendored and stripped engine, CI
+workflow. First CI compile and on-device testing are pending - see
+`docs/build-status.md` for exactly what is verified and what is not.
+Release builds are non-debuggable and signed with the developer's
+permanent key; distribution is by direct APK download (the
+virtualization engine requires an older target SDK, so Google Play
+distribution is not possible).
 
 ## Credits
 

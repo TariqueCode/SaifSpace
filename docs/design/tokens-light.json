@@ -1,0 +1,139 @@
+{
+  "font": {
+    "sans": "system (Roboto / device default), no bundled font - APK size rule",
+    "mono": "system monospace for fingerprints"
+  },
+  "type": {
+    "xs": {
+      "size": 12,
+      "line": 16,
+      "weight": 500
+    },
+    "sm": {
+      "size": 14,
+      "line": 20,
+      "weight": 400
+    },
+    "base": {
+      "size": 16,
+      "line": 24,
+      "weight": 400
+    },
+    "lg": {
+      "size": 20,
+      "line": 28,
+      "weight": 600
+    },
+    "xl": {
+      "size": 26,
+      "line": 32,
+      "weight": 700
+    }
+  },
+  "space": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48
+  ],
+  "radius": {
+    "sm": 10,
+    "md": 14,
+    "lg": 18,
+    "xl": 22,
+    "pill": 999
+  },
+  "motion": {
+    "default": "none - instant state changes (Saif rule)",
+    "exception": "developer portrait entrance fade/scale 650ms only"
+  },
+  "gradient": [
+    "#1FE1FA",
+    "#0467E6",
+    "#5105AF",
+    "#A504ED",
+    "#E604D7"
+  ],
+  "account-rings": {
+    "original": "#1FE1FA",
+    "clone": "#E604D7",
+    "spaces": [
+      "#E604D7",
+      "#A504ED",
+      "#DB24CA",
+      "#14BAF7",
+      "#5105AF"
+    ]
+  },
+  "_about": "SaifSpace light theme tokens, from Saif's logo color language. Roles, not raw colors, in code (Theme.kt Palette).",
+  "color": {
+    "bg": "#F6F4FF",
+    "surface": "#FFFFFF",
+    "surface-alt": "#E9E4FF",
+    "text": "#10075D",
+    "text-muted": "#4A4570",
+    "accent": "#0467E6",
+    "accent-fill": "#0467E6",
+    "on-accent": "#FFFFFF",
+    "danger": "#C62F4D",
+    "success": "#0E7A4D",
+    "divider": "#8F86C9",
+    "border-input": "#8F86C9"
+  },
+  "pairs": [
+    [
+      "text",
+      "bg"
+    ],
+    [
+      "text",
+      "surface"
+    ],
+    [
+      "text",
+      "surface-alt"
+    ],
+    [
+      "text-muted",
+      "bg"
+    ],
+    [
+      "text-muted",
+      "surface"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "accent",
+      "surface"
+    ],
+    [
+      "on-accent",
+      "accent-fill"
+    ],
+    [
+      "danger",
+      "bg"
+    ],
+    [
+      "success",
+      "bg"
+    ],
+    [
+      "border-input",
+      "bg",
+      "ui"
+    ],
+    [
+      "accent",
+      "bg",
+      "ui"
+    ]
+  ]
+}

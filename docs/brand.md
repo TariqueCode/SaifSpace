@@ -11,7 +11,7 @@ resized WebP copies only (transparent, no background added).
 
 | token | hex | use |
 | --- | --- | --- |
-| SpaceBlack | #000000 | app background (dark), logo field |
+| SpaceBlack | #000000 | app background (dark) only - never behind the logo |
 | DeepNavy | #10075D | surfaces, cards on black |
 | Indigo | #1E0362 | secondary surface, gradients |
 | RoyalBlue | #01217E | gradient mid, pressed states |
@@ -37,10 +37,13 @@ accounts apart at a glance.
 ## Rules (Saif, 2026-12-16)
 
 - Advanced, professional design everywhere, built from this color language.
-- **No animations.** No animated transitions, splash animation, shimmer,
-  Lottie, animated icons or motion effects anywhere in the app. State
-  changes are instant. (Progress indicators may show determinate
-  progress value; no decorative motion.)
+- **English-only interface** (Saif, 2026-12-16): no language setting,
+  no Bengali UI strings anywhere in the app.
+- **No animations** anywhere in the app; state changes are instant.
+  Single exception ordered by Saif (2026-12-16): the developer portrait
+  in About may fade/scale in gently. Developer portrait is one vector
+  with no background, tinted per theme (Dark cyan/magenta duotone,
+  Light navy/violet duotone).
 - **Keep the final APK small.** WebP icons/assets, no bundled fonts beyond
   necessity (system font first), R8 minify + shrinkResources, arm64-only
   primary release, no unused libraries, no ad/analytics SDKs. Every

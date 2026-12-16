@@ -1,0 +1,2237 @@
+package bd.info.saif.space
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.CheckBox
+import android.widget.SeekBar
+import android.widget.Toast
+import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.PowerManager
+import android.os.Process
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+
+    private val exec = Executors.newSingleThreadExecutor()
+    private lateinit var pal: Palette
+    private var unlocked = false
+    private var currentSpace = 0
+    private var pickerTabSystem = false
+    private var pickerQuery = ""
+    private var pickerCustomSpace: Int? = null
+    private var pickerMulti = false
+    private val pickerSelected = mutableSetOf<String>()
+    private fun pickerTarget(): Int = pickerCustomSpace ?: currentSpace
+
+    /** "Space 1" or the user's own note/name for that space. */
+    private fun spaceName(space: Int): String =
+        Prefs.spaceNote(this, space) ?: "Space ${space + 1}"
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pal = Prefs.palette(this)
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        if (Prefs.pinHash(this) != null) showLock() else {
+            unlocked = true
+            showHome()
+        }
+        Engine.onReady { runOnUiThread { if (unlocked) showHome() } }
+        if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
+    }
+
+    // ---------- generic view helpers (instant state, zero animation) ----------
+
+    private fun text(s: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = s
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+
+    private fun rounded(bg: Int, radius: Int = 18, stroke: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(bg)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(2), stroke)
+        }
+
+    private fun gradientBg(): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT, Brand.GRADIENT
+    ).apply { cornerRadius = dp(18).toFloat() }
+
+    private fun column(pad: Int = 16): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
+        setBackgroundColor(pal.bg)
+    }
+
+    private fun row(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private fun spacer(h: Int): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(h))
+    }
+
+    private fun button(label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        text(label, 15f, if (primary) android.graphics.Color.WHITE else pal.text, true).apply {
+            gravity = Gravity.CENTER
+            background = if (primary) gradientBg() else rounded(pal.surfaceAlt)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun header(title: String, back: (() -> Unit)? = null): LinearLayout {
+        val r = row()
+        if (back != null) {
+            r.addView(text("‹", 30f, pal.accent, true).apply {
+                setPadding(dp(4), 0, dp(12), 0)
+                setOnClickListener { back() }
+            })
+        }
+        r.addView(text(title, 24f, pal.text, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        return r
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private fun busy(msg: String, after: () -> Unit = { showHome() }, work: () -> String?) {
+        val dlg = AlertDialog.Builder(this).setMessage(msg).setCancelable(false).create()
+        dlg.show()
+        exec.execute {
+            val err = try {
+                work()
+            } catch (e: Exception) {
+                e.message ?: "Failed"
+            }
+            runOnUiThread {
+                dlg.dismiss()
+                if (err != null) toast(err)
+                after()
+            }
+        }
+    }
+
+    // ---------- lock ----------
+
+    private fun hashPin(pin: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(("saifspace:$pin").toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+    private fun showLock() {
+        val root = column(24)
+        root.gravity = Gravity.CENTER
+        root.addView(text("SaifSpace", 30f, pal.text, true).apply { gravity = Gravity.CENTER })
+        root.addView(spacer(8))
+        root.addView(text("Enter PIN", 16f, pal.textMuted).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(spacer(16))
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            gravity = Gravity.CENTER
+            setTextColor(pal.text)
+            background = rounded(pal.surface)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        root.addView(input)
+        root.addView(spacer(16))
+        root.addView(button("Unlock", true) {
+            if (hashPin(input.text.toString()) == Prefs.pinHash(this)) {
+                unlocked = true
+                showHome()
+            } else toast("Wrong PIN")
+        })
+        if (Prefs.biometric(this) && Build.VERSION.SDK_INT >= 28) {
+            root.addView(spacer(12))
+            root.addView(button("Use fingerprint") {
+                val prompt = BiometricPrompt.Builder(this)
+                    .setTitle("SaifSpace")
+                    .setNegativeButton("Cancel", mainExecutor) { _, _ -> }
+                    .build()
+                prompt.authenticate(
+                    CancellationSignal(), mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(
+                            result: BiometricPrompt.AuthenticationResult?
+                        ) {
+                            unlocked = true
+                            showHome()
+                        }
+                    }
+                )
+            })
+        }
+        setContentView(root)
+    }
+
+    private fun askPin(title: String, onOk: () -> Unit) {
+        if (Prefs.pinHash(this) == null) {
+            toast("Set a PIN in Settings first")
+            return
+        }
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "PIN"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton("OK") { _, _ ->
+                if (hashPin(input.text.toString()) == Prefs.pinHash(this)) onOk()
+                else toast("Wrong PIN")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ---------- home ----------
+
+    private fun showHome() {
+        pal = Prefs.palette(this)
+        val spaces = Store.spaces(this)
+        if (currentSpace !in spaces) currentSpace = spaces.first()
+        val clones = Store.clones(this).filter { Prefs.showHidden(this) || !it.hidden }
+        val frame = FrameLayout(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        val head = header("SaifSpace")
+        head.addView(text("⚙", 24f, pal.accent).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "Settings"
+            setOnClickListener { showSettings() }
+        })
+        head.addView(text("⋮", 26f, pal.accent, true).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "More options"
+            setOnClickListener { homeOverflow() }
+        })
+        root.addView(head)
+        root.addView(text(
+            "Every premium feature free · No ads",
+            13f, pal.textMuted
+        ))
+        root.addView(spacer(14))
+
+        // Space selector chips
+        val chips = row()
+        for (space in spaces) {
+            val selected = space == currentSpace
+            chips.addView(text(
+                spaceName(space), 14f,
+                if (selected) android.graphics.Color.WHITE else pal.text, true
+            ).apply {
+                background = if (selected) gradientBg() else rounded(pal.surfaceAlt)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.marginEnd = dp(8)
+                layoutParams = lp
+                setOnClickListener {
+                    currentSpace = space
+                    showHome()
+                }
+                setOnLongClickListener {
+                    spaceCardMenu(space)
+                    true
+                }
+            })
+        }
+        chips.addView(text("+", 18f, pal.accent, true).apply {
+            background = rounded(pal.surfaceAlt)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setOnClickListener {
+                val next = (spaces.maxOrNull() ?: 0) + 1
+                busy("Creating space…") {
+                    Engine.waitReady(8000)
+                    Engine.createSpace(next)
+                    val s = Store.spaces(this)
+                    s.add(next)
+                    Store.saveSpaces(this, s)
+                    currentSpace = next
+                    null
+                }
+            }
+        })
+        root.addView(chips)
+        root.addView(spacer(16))
+
+        fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
+            val card = column(14).apply { background = rounded(pal.surface, 22) }
+            val cardHead = row()
+            cardHead.addView(text("${space + 1}", 13f, android.graphics.Color.WHITE, true).apply {
+                background = gradientBg()
+                setPadding(dp(10), dp(3), dp(10), dp(3))
+            })
+            cardHead.addView(spacer(1).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(10), 1)
+            })
+            cardHead.addView(text(
+                "${spaceName(space)} · ${list.size} apps",
+                15f, pal.text, true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            cardHead.addView(text("⋮", 24f, pal.accent, true).apply {
+                setPadding(dp(12), 0, dp(2), 0)
+                contentDescription = "Space options"
+                setOnClickListener { spaceCardMenu(space) }
+            })
+            card.addView(cardHead)
+            card.addView(spacer(12))
+            if (list.isEmpty()) {
+                card.addView(text(
+                    "No clones yet. Tap + to add an app or install from a file.",
+                    14f, pal.textMuted
+                ))
+            } else {
+                card.addView(cloneGrid(list))
+            }
+            return card
+        }
+        when (Prefs.groupBy(this)) {
+            "flat" -> {
+                if (clones.isEmpty()) {
+                    root.addView(spaceCard(currentSpace, emptyList()))
+                } else {
+                    val card = column(14).apply { background = rounded(pal.surface, 22) }
+                    card.addView(text("All clones", 15f, pal.text, true))
+                    card.addView(spacer(12))
+                    card.addView(cloneGrid(clones.sortedBy { it.displayLabel.lowercase() }))
+                    root.addView(card)
+                }
+            }
+            "app" -> {
+                if (clones.isEmpty()) {
+                    root.addView(spaceCard(currentSpace, emptyList()))
+                } else {
+                    for ((label, list) in clones.groupBy { it.displayLabel }
+                        .toSortedMap(compareBy { it.lowercase() })) {
+                        val card = column(14).apply { background = rounded(pal.surface, 22) }
+                        card.addView(text(label, 15f, pal.text, true))
+                        card.addView(spacer(12))
+                        card.addView(cloneGrid(list.sortedBy { it.userId }))
+                        root.addView(card)
+                        root.addView(spacer(12))
+                    }
+                }
+            }
+            else -> {
+                for (space in spaces) {
+                    root.addView(spaceCard(space, clones.filter { it.userId == space }))
+                    root.addView(spacer(12))
+                }
+            }
+        }
+        root.addView(spacer(90))
+        scroll.addView(root)
+        frame.addView(scroll)
+
+        val fab = text("+", 34f, android.graphics.Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
+            ).apply { shape = GradientDrawable.OVAL }
+            layoutParams = FrameLayout.LayoutParams(dp(64), dp(64)).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                setMargins(0, 0, dp(20), dp(24))
+            }
+            setOnClickListener { showPicker() }
+        }
+        frame.addView(fab)
+        setContentView(frame)
+    }
+
+    private fun cloneGrid(list: List<CloneRec>): GridLayout {
+        val cols = Prefs.gridColumns(this)
+        val grid = GridLayout(this).apply { columnCount = cols }
+        val cellW = (resources.displayMetrics.widthPixels - dp(64)) / cols
+        for (rec in list) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = GridLayout.LayoutParams().apply { width = cellW }
+            }
+            val iconWrap = FrameLayout(this).apply {
+                background = rounded(pal.surfaceAlt, 20, Brand.SPACE_RINGS[rec.userId % Brand.SPACE_RINGS.size])
+                layoutParams = LinearLayout.LayoutParams(dp(62), dp(62))
+            }
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER)
+                try {
+                    setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                } catch (_: Exception) {
+                    setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+            }
+            iconWrap.addView(iv)
+            cell.addView(iconWrap)
+            cell.addView(text(rec.displayLabel, 12f, pal.text).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+            })
+            cell.setOnClickListener {
+                exec.execute {
+                    Engine.waitReady(8000)
+                    val ok = Engine.launch(rec.pkg, rec.userId)
+                    if (!ok) runOnUiThread {
+                        toast("Could not launch ${rec.displayLabel}")
+                    }
+                }
+            }
+            cell.setOnLongClickListener {
+                cloneOptions(rec)
+                true
+            }
+            grid.addView(cell)
+        }
+        return grid
+    }
+
+    private fun cloneOptions(rec: CloneRec) {
+        val items = arrayOf(
+            "Rename clone",
+            "Clone info",
+            "Create home-screen shortcut",
+            if (rec.hidden) "Unhide from secret zone"
+            else "Hide in secret zone",
+            "Notifications: ${if (rec.notifications) "On" else "Off"}",
+            "Update from installed app",
+            "Clear cache",
+            "Clear data",
+            "Stop app",
+            "Delete clone"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> renameClone(rec)
+                    1 -> cloneInfo(rec)
+                    2 -> createShortcut(rec)
+                    3 -> {
+                        updateRec(rec) { it.copy(hidden = !rec.hidden) }
+                        showHome()
+                    }
+                    4 -> {
+                        updateRec(rec) { it.copy(notifications = !rec.notifications) }
+                        toast("Notification preference saved")
+                        showHome()
+                    }
+                    5 -> updateClone(rec)
+                    6 -> clearCloneCache(rec) { showHome() }
+                    7 -> confirmClearData(rec) { showHome() }
+                    8 -> exec.execute { Engine.stop(rec.pkg, rec.userId) }
+                    9 -> confirmDeleteClone(rec) { showHome() }
+                }
+            }
+            .show()
+    }
+
+    private fun updateRec(rec: CloneRec, change: (CloneRec) -> CloneRec) {
+        val all = Store.clones(this)
+        val i = all.indexOfFirst { it.pkg == rec.pkg && it.userId == rec.userId }
+        if (i >= 0) {
+            all[i] = change(all[i])
+            Store.save(this, all)
+        }
+    }
+
+    private fun renameClone(rec: CloneRec, after: () -> Unit = { showHome() }) {
+        val input = EditText(this).apply {
+            setText(rec.customLabel ?: rec.label)
+            setSelection(text.length)
+            hint = rec.label
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename clone")
+            .setMessage("Shown in the grid, manage list and shortcut. Empty restores \"${rec.label}\".")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim()
+                updateRec(rec) {
+                    it.copy(customLabel = if (name.isEmpty() || name == rec.label) null else name)
+                }
+                after()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun cloneInfo(rec: CloneRec) {
+        busy("Loading clone info…", {}) {
+            val dir = Engine.cloneDataDir(rec.pkg, rec.userId)
+            val total = Engine.dirSize(dir)
+            val cache = Engine.dirSize(java.io.File(dir, "cache"))
+            val created = if (rec.createdAt > 0) {
+                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(rec.createdAt))
+            } else "—"
+            val systemVersion = try {
+                packageManager.getPackageInfo(rec.pkg, 0).versionName ?: "—"
+            } catch (_: Exception) {
+                null
+            }
+            val match = when (rec.matchesSystem) {
+                true -> "matches the system copy"
+                false -> "DIFFERS from the system copy"
+                null -> "no system copy to compare"
+            }
+            val msg = buildString {
+                append("${rec.displayLabel}\n")
+                if (rec.customLabel != null) {
+                    append("Original name: ${rec.label}\n")
+                }
+                append("${rec.pkg}\n")
+                append("Space ${rec.userId + 1}\n")
+                append("Source: ${if (rec.source == "file") "installed from file" else "cloned from installed app"}\n")
+                if (systemVersion != null) {
+                    append("Installed app version: $systemVersion\n")
+                }
+                append("Storage ${fmtSize(total)} · Cache ${fmtSize(cache)}\n")
+                append("Created: $created\n\n")
+                append("Signature SHA-256 ($match):\n")
+                append(rec.signature ?: "—")
+            }
+            runOnUiThread {
+                AlertDialog.Builder(this)
+                    .setTitle("Clone info")
+                    .setMessage(msg)
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+            null
+        }
+    }
+
+    private fun clearCloneCache(rec: CloneRec, after: () -> Unit) {
+        exec.execute {
+            Engine.clearCache(rec.pkg, rec.userId)
+            runOnUiThread {
+                toast("Cache cleared for ${rec.displayLabel}")
+                after()
+            }
+        }
+    }
+
+    private fun confirmClearData(rec: CloneRec, after: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("Clear clone data?")
+            .setMessage("${rec.displayLabel} in Space ${rec.userId + 1} will be signed out and reset like a fresh install. The original app is not touched.")
+            .setPositiveButton("Clear data") { _, _ ->
+                busy("Clearing…", after) {
+                    Engine.waitReady(8000)
+                    Engine.clearData(rec.pkg, rec.userId)
+                    null
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmDeleteClone(rec: CloneRec, after: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete clone?")
+            .setMessage("The clone and its account data in Space ${rec.userId + 1} will be destroyed. The original app is not touched.")
+            .setPositiveButton("Delete") { _, _ ->
+                busy("Deleting…", after) {
+                    Engine.waitReady(8000)
+                    Engine.deleteClone(rec.pkg, rec.userId)
+                    val all = Store.clones(this)
+                    all.removeAll { it.pkg == rec.pkg && it.userId == rec.userId }
+                    Store.save(this, all)
+                    null
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateClone(rec: CloneRec) {
+        // Re-install the currently installed build into the same space.
+        // The engine keeps the clone data directory, so the account
+        // should survive; if the engine refuses, say so honestly.
+        try {
+            packageManager.getApplicationInfo(rec.pkg, 0)
+        } catch (_: Exception) {
+            toast("The original app is not installed, so there is nothing to update from. Install a newer package from file instead.")
+            return
+        }
+        busy("Updating ${rec.displayLabel}…") {
+            Engine.waitReady(10000)
+            val (ok, msg) = Engine.cloneInstalled(this, rec.pkg, rec.userId)
+            if (!ok) {
+                return@busy msg ?: "Update failed. The clone was left as it was."
+            }
+            updateRec(rec) {
+                it.copy(
+                    source = "installed",
+                    signature = BundleImporter.systemFingerprint(this, rec.pkg),
+                    matchesSystem = true
+                )
+            }
+            runOnUiThread {
+                toast("${rec.displayLabel} updated from the installed app")
+            }
+            null
+        }
+    }
+
+    private fun createShortcut(rec: CloneRec) {
+        try {
+            val sm = getSystemService(ShortcutManager::class.java)
+            if (sm == null || !sm.isRequestPinShortcutSupported) {
+                toast("Launcher does not support shortcuts")
+                return
+            }
+            val intent = Intent(this, ShortcutActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("pkg", rec.pkg)
+                putExtra("user", rec.userId)
+            }
+            val drawable = try {
+                packageManager.getApplicationIcon(rec.pkg)
+            } catch (_: Exception) {
+                null
+            }
+            val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable?.setBounds(0, 0, 192, 192)
+            drawable?.draw(canvas)
+            val info = ShortcutInfo.Builder(this, "clone_${rec.userId}_${rec.pkg}")
+                .setShortLabel("${rec.displayLabel} · ${rec.userId + 1}")
+                .setLongLabel("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
+                .setIcon(Icon.createWithBitmap(bmp))
+                .setIntent(intent)
+                .build()
+            sm.requestPinShortcut(info, null)
+        } catch (e: Exception) {
+            toast(e.message ?: "Shortcut failed")
+        }
+    }
+
+    private fun spaceCardMenu(space: Int) {
+        val count = Store.clones(this).count { it.userId == space }
+        val items = mutableListOf(
+            "Install app in ${spaceName(space)}",
+            "Space name / note",
+            "Uninstall all apps in this space"
+        )
+        if (Store.spaces(this).size > 1) {
+            items.add("Delete this space")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${spaceName(space)} · " +
+                "$count apps")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> {
+                        currentSpace = space
+                        pickerCustomSpace = space
+                        showPicker()
+                    }
+                    1 -> editSpaceNote(space)
+                    2 -> confirmUninstallAllInSpace(space)
+                    3 -> confirmDeleteSpace(space)
+                }
+            }
+            .show()
+    }
+
+    private fun editSpaceNote(space: Int) {
+        val input = EditText(this).apply {
+            setText(Prefs.spaceNote(this@MainActivity, space) ?: "")
+            setSelection(text.length)
+            hint = "e.g. Work, Personal, Shop"
+            maxLines = 1
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Space name / note")
+            .setMessage("Shown on the space card, chip and install screen. Empty restores \"Space ${space + 1}\".")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                Prefs.setSpaceNote(this, space, input.text.toString())
+                showHome()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmUninstallAllInSpace(space: Int) {
+        val inSpace = Store.clones(this).filter { it.userId == space }
+        if (inSpace.isEmpty()) {
+            toast("${spaceName(space)} has no apps to uninstall")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Uninstall all apps in ${spaceName(space)}?")
+            .setMessage("${inSpace.size} clone(s) and their account data in ${spaceName(space)} will be destroyed. " +
+                    "The space itself and every other space stay, and the original apps are not touched.")
+            .setPositiveButton("Uninstall all") { _, _ ->
+                busy("Uninstalling…") {
+                    Engine.waitReady(8000)
+                    for (rec in inSpace) {
+                        try {
+                            Engine.deleteClone(rec.pkg, rec.userId)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val all = Store.clones(this)
+                    all.removeAll { it.userId == space }
+                    Store.save(this, all)
+                    null
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmDeleteSpace(space: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete ${spaceName(space)}?")
+            .setMessage("The space and all clones in it will be destroyed.")
+            .setPositiveButton("Delete") { _, _ ->
+                busy("Deleting space…") {
+                    Engine.waitReady(8000)
+                    Engine.deleteSpace(space)
+                    val s = Store.spaces(this)
+                    s.remove(space)
+                    Store.saveSpaces(this, s)
+                    val all = Store.clones(this)
+                    all.removeAll { it.userId == space }
+                    Store.save(this, all)
+                    Prefs.setSpaceNote(this, space, null)
+                    currentSpace = s.firstOrNull() ?: 0
+                    null
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ---------- picker ----------
+
+    private fun showPicker() {
+        pal = Prefs.palette(this)
+        val root = column()
+        root.addView(header(
+            "Install Apps"
+        ) { showHome() })
+        val spaceLine = row()
+        spaceLine.addView(text(
+            if (pickerCustomSpace == null)
+                "Space · ${spaceName(currentSpace)} · Auto"
+            else "Space · ${spaceName(pickerTarget())}",
+            13f, pal.accent, true
+        ).apply {
+            setPadding(0, dp(4), dp(12), dp(4))
+            setOnClickListener { choosePickerSpace() }
+        })
+        spaceLine.addView(text("⋮", 24f, pal.accent, true).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "More options"
+            setOnClickListener { pickerOverflow() }
+        })
+        root.addView(spaceLine)
+        if (pickerMulti) {
+            root.addView(spacer(8))
+            root.addView(button(
+                "Clone selected (${pickerSelected.size})", true
+            ) { cloneSelected() })
+        }
+        root.addView(spacer(12))
+        val actions = row()
+        actions.addView(button(
+            "📁 Install from file", true
+        ) { pickFile() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        root.addView(actions)
+        root.addView(spacer(12))
+        val search = EditText(this).apply {
+            hint = "Search apps"
+            setText(pickerQuery)
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            background = rounded(pal.surface)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setOnEditorActionListener { _, _, _ ->
+                pickerQuery = text.toString()
+                showPicker()
+                true
+            }
+        }
+        root.addView(search)
+        root.addView(spacer(12))
+        val tabs = row()
+        for ((label, system) in listOf(
+            "Installed Apps" to false,
+            "System Apps" to true
+        )) {
+            val selected = pickerTabSystem == system
+            tabs.addView(text(label, 15f,
+                if (selected) android.graphics.Color.WHITE else pal.text, true).apply {
+                background = if (selected) gradientBg() else rounded(pal.surfaceAlt)
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.marginEnd = dp(8)
+                layoutParams = lp
+                setOnClickListener {
+                    pickerTabSystem = system
+                    pickerQuery = search.text.toString()
+                    showPicker()
+                }
+            })
+        }
+        root.addView(tabs)
+        root.addView(spacer(8))
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        root.addView(scroll)
+        setContentView(root)
+
+        exec.execute {
+            val apps = Engine.installedApps(this)
+                .filter { it.system == pickerTabSystem }
+                .filter {
+                    pickerQuery.isBlank() ||
+                        it.label.contains(pickerQuery, true) ||
+                        it.pkg.contains(pickerQuery, true)
+                }
+            runOnUiThread {
+                val hotPkgs = listOf(
+                    "com.android.chrome", "com.facebook.katana", "com.google.android.gm",
+                    "com.instagram.android", "com.facebook.orca", "org.telegram.messenger",
+                    "com.whatsapp", "com.whatsapp.w4b", "com.google.android.youtube"
+                )
+                val hot = apps.filter { it.pkg in hotPkgs }
+                if (hot.isNotEmpty() && pickerQuery.isBlank()) {
+                    list.addView(text("HOT", 13f, pal.accent, true))
+                    list.addView(appGrid(hot))
+                    list.addView(spacer(8))
+                }
+                var lastLetter = ""
+                for (app in apps) {
+                    val letter = app.label.firstOrNull()?.uppercase() ?: "#"
+                    if (letter != lastLetter) {
+                        lastLetter = letter
+                        list.addView(text(letter, 13f, pal.accent, true).apply {
+                            setPadding(0, dp(10), 0, dp(4))
+                        })
+                    }
+                    list.addView(appRow(app))
+                }
+                if (apps.isEmpty()) {
+                    list.addView(text("No apps found",
+                        14f, pal.textMuted))
+                }
+            }
+        }
+    }
+
+    private fun appGrid(apps: List<Engine.InstalledApp>): GridLayout {
+        val grid = GridLayout(this).apply { columnCount = 4 }
+        val cellW = (resources.displayMetrics.widthPixels - dp(32)) / 4
+        for (app in apps) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = GridLayout.LayoutParams().apply { width = cellW }
+            }
+            cell.addView(ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
+                setImageDrawable(packageManager.getApplicationIcon(app.info))
+            })
+            cell.addView(text(app.label, 12f, pal.text).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+            })
+            if (pickerMulti && app.pkg in pickerSelected) {
+                cell.background = rounded(pal.surfaceAlt, 14, pal.accent)
+            }
+            cell.setOnClickListener { pickerTap(app) }
+            grid.addView(cell)
+        }
+        return grid
+    }
+
+    private fun appRow(app: Engine.InstalledApp): LinearLayout {
+        val r = row().apply {
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = rounded(pal.surface, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(6)
+            layoutParams = lp
+        }
+        r.addView(ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setImageDrawable(packageManager.getApplicationIcon(app.info))
+        })
+        val labels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        labels.addView(text(app.label, 15f, pal.text, true))
+        labels.addView(text(app.pkg, 12f, pal.textMuted))
+        r.addView(labels)
+        r.addView(text(
+            if (pickerMulti && app.pkg in pickerSelected) "✓" else "+",
+            22f, pal.accent, true))
+        r.setOnClickListener { pickerTap(app) }
+        return r
+    }
+
+    private fun pickerTap(app: Engine.InstalledApp) {
+        if (pickerMulti) {
+            if (app.pkg in pickerSelected) pickerSelected.remove(app.pkg)
+            else pickerSelected.add(app.pkg)
+            showPicker()
+        } else cloneApp(app)
+    }
+
+    private fun choosePickerSpace() {
+        val spaces = Store.spaces(this)
+        val options = listOf(
+            "Auto (current space)" to -1
+        ) + spaces.map {
+            spaceName(it) to it
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Install into space")
+            .setSingleChoiceItems(
+                options.map { it.first }.toTypedArray(),
+                options.indexOfFirst { it.second == (pickerCustomSpace ?: -1) }
+            ) { dlg, i ->
+                pickerCustomSpace = if (options[i].second < 0) null else options[i].second
+                dlg.dismiss()
+                showPicker()
+            }
+            .show()
+    }
+
+    private fun pickerOverflow() {
+        val items = arrayOf(
+            if (pickerMulti) "Select: on"
+            else "Select multiple",
+            "Space",
+            "Import from file"
+        )
+        AlertDialog.Builder(this)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        pickerMulti = !pickerMulti
+                        if (!pickerMulti) pickerSelected.clear()
+                        showPicker()
+                    }
+                    1 -> choosePickerSpace()
+                    2 -> pickFile()
+                }
+            }
+            .show()
+    }
+
+    private fun cloneSelected() {
+        if (pickerSelected.isEmpty()) {
+            toast("Nothing selected")
+            return
+        }
+        val pkgs = pickerSelected.toList()
+        val target = pickerTarget()
+        busy("Cloning ${pkgs.size} app(s)…") {
+            Engine.waitReady(10000)
+            val apps = Engine.installedApps(this).filter { it.pkg in pkgs }
+            var failed = 0
+            for (app in apps) {
+                val (ok, _) = Engine.cloneInstalled(this, app.pkg, target)
+                if (ok) {
+                    val all = Store.clones(this)
+                    all.removeAll { it.pkg == app.pkg && it.userId == target }
+                    all.add(CloneRec(
+                        pkg = app.pkg, label = app.label, userId = target,
+                        source = "installed",
+                        signature = BundleImporter.systemFingerprint(this, app.pkg),
+                        matchesSystem = true
+                    ))
+                    Store.save(this, all)
+                } else failed++
+            }
+            if (Prefs.autoGms(this) && !Engine.gmsInstalled(target)) {
+                Engine.installGms(target)
+            }
+            pickerSelected.clear()
+            pickerMulti = false
+            if (failed > 0) "$failed clone(s) failed"
+            else null
+        }
+    }
+
+    private fun cloneApp(app: Engine.InstalledApp) {
+        val target = pickerTarget()
+        busy("Cloning ${app.label}…") {
+            Engine.waitReady(10000)
+            val (ok, msg) = Engine.cloneInstalled(this, app.pkg, target)
+            if (!ok) return@busy msg ?: "Clone failed"
+            val all = Store.clones(this)
+            all.removeAll { it.pkg == app.pkg && it.userId == target }
+            all.add(
+                CloneRec(
+                    pkg = app.pkg, label = app.label, userId = target,
+                    source = "installed",
+                    signature = BundleImporter.systemFingerprint(this, app.pkg),
+                    matchesSystem = true
+                )
+            )
+            Store.save(this, all)
+            if (Prefs.autoGms(this) && !Engine.gmsInstalled(target)) {
+                Engine.installGms(target)
+            }
+            null
+        }
+    }
+
+    // ---------- install from file ----------
+
+    private fun pickFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "application/vnd.android.package-archive",
+                "application/zip", "application/octet-stream", "*/*"
+            ))
+        }
+        startActivityForResult(intent, 42)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if ((requestCode == 43 || requestCode == 44) && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            try {
+                if (requestCode == 43) {
+                    val backup = org.json.JSONObject()
+                        .put("app", "SaifSpace")
+                        .put("version", 1)
+                        .put("spaces", org.json.JSONArray(Prefs.spaces(this)))
+                        .put("clones", org.json.JSONArray(Prefs.registry(this)))
+                        .put("theme", Prefs.themeMode(this))
+                        .put("grid", Prefs.gridColumns(this))
+                        .put("spaceNotes", org.json.JSONObject().apply {
+                            for (s in Store.spaces(this@MainActivity)) {
+                                Prefs.spaceNote(this@MainActivity, s)
+                                    ?.let { put(s.toString(), it) }
+                            }
+                        })
+                    contentResolver.openOutputStream(uri)?.use {
+                        it.write(backup.toString(2).toByteArray())
+                    }
+                    toast("Backup saved")
+                } else {
+                    val text = contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.readText() ?: throw Exception("empty")
+                    val backup = org.json.JSONObject(text)
+                    if (backup.optString("app") != "SaifSpace") {
+                        throw Exception("not a SaifSpace backup")
+                    }
+                    Prefs.setSpaces(this, backup.getJSONArray("spaces").toString())
+                    Prefs.setRegistry(this, backup.getJSONArray("clones").toString())
+                    Prefs.setThemeMode(this, backup.optString("theme", "device"))
+                    // Old backups may carry a "language" key; English-only now, ignored.
+                    Prefs.setGridColumns(this, backup.optInt("grid", 4))
+                    backup.optJSONObject("spaceNotes")?.let { notes ->
+                        for (key in notes.keys()) {
+                            key.toIntOrNull()?.let {
+                                Prefs.setSpaceNote(this, it, notes.optString(key))
+                            }
+                        }
+                    }
+                    toast("Configuration restored")
+                    showHome()
+                }
+            } catch (e: Exception) {
+                toast("Backup failed: " + (e.message ?: ""))
+            }
+            return
+        }
+        if (requestCode == 42 && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            val dlg = AlertDialog.Builder(this)
+                .setMessage("Reading package…")
+                .setCancelable(false).create()
+            dlg.show()
+            exec.execute {
+                try {
+                    val plan = BundleImporter.prepare(this, uri)
+                    runOnUiThread {
+                        dlg.dismiss()
+                        confirmImport(plan)
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        dlg.dismiss()
+                        toast(e.message ?: "Invalid package")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmImport(plan: ImportPlan) {
+        val warn = when (plan.matchesSystem) {
+            true -> "Signature matches the system-installed copy."
+            false -> "WARNING: This package is signed with a DIFFERENT certificate than the system-installed copy. It will run as itself inside the space and is NOT presented as the official build. Only continue if you trust this file."
+            null -> "No system-installed copy to compare the signature with."
+        }
+        val msg = buildString {
+            append("${plan.label}\n${plan.pkg}\n")
+            append("Format: ${plan.format.uppercase()} · Splits: ${plan.splits.size}\n")
+            append("Install into ${spaceName(pickerTarget())}\n\n")
+            append(warn)
+            append("\n\nSHA-256:\n${plan.fingerprint ?: "—"}")
+            if (plan.systemFingerprint != null) {
+                append("\n\n" + "System copy SHA-256:\n")
+                append(plan.systemFingerprint)
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Install from file")
+            .setMessage(msg)
+            .setPositiveButton("Install") { _, _ ->
+                busy("Installing ${plan.label}…") {
+                    Engine.waitReady(10000)
+                    val target = pickerTarget()
+                    val (ok, err) = Engine.installFiles(plan.base, plan.splits, target)
+                    if (!ok) return@busy err ?: "Install failed"
+                    val all = Store.clones(this)
+                    all.removeAll { it.pkg == plan.pkg && it.userId == target }
+                    all.add(
+                        CloneRec(
+                            pkg = plan.pkg, label = plan.label, userId = target,
+                            source = "file", signature = plan.fingerprint,
+                            matchesSystem = plan.matchesSystem
+                        )
+                    )
+                    Store.save(this, all)
+                    null
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ---------- home overflow / manage / notifications ----------
+
+    private fun homeOverflow() {
+        // Only actions a clone user actually reaches for. Files, Share,
+        // Settings (already the gear) and Restart engine (same as stop
+        // all) were removed in the 2026-12-16 curation pass.
+        val items = arrayOf(
+            "Manage apps",
+            "Notifications",
+            "Group by",
+            "Apps per row",
+            if (Prefs.showHidden(this)) "Hide hidden apps"
+            else "Show hidden apps",
+            "Stop all clones"
+        )
+        AlertDialog.Builder(this)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showManageApps()
+                    1 -> showNotifications()
+                    2 -> chooseGroupBy()
+                    3 -> chooseAppsPerRow()
+                    4 -> {
+                        Prefs.setShowHidden(this, !Prefs.showHidden(this))
+                        showHome()
+                    }
+                    5 -> stopAllClones()
+                }
+            }
+            .show()
+    }
+
+    private fun stopAllClones() {
+        val clones = Store.clones(this)
+        if (clones.isEmpty()) {
+            toast("No clones to stop")
+            return
+        }
+        busy("Stopping all clones…") {
+            Engine.waitReady(8000)
+            clones.forEach { Engine.stop(it.pkg, it.userId) }
+            runOnUiThread {
+                toast("All ${clones.size} clone(s) stopped. They start again when opened.")
+            }
+            null
+        }
+    }
+
+    private fun chooseGroupBy() {
+        val options = listOf(
+            "By space" to "space",
+            "Flat list" to "flat",
+            "By app" to "app"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Group by")
+            .setSingleChoiceItems(
+                options.map { it.first }.toTypedArray(),
+                options.indexOfFirst { it.second == Prefs.groupBy(this) }
+            ) { dlg, i ->
+                Prefs.setGroupBy(this, options[i].second)
+                dlg.dismiss()
+                showHome()
+            }
+            .show()
+    }
+
+    private fun chooseAppsPerRow() {
+        val value = text(Prefs.gridColumns(this).toString(), 30f, pal.accent, true)
+            .apply { gravity = Gravity.CENTER }
+        val seek = SeekBar(this).apply {
+            max = 4
+            progress = (Prefs.gridColumns(this@MainActivity) - 2).coerceIn(0, 4)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    value.text = (p + 2).toString()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        val box = column(20).apply {
+            addView(value)
+            addView(seek)
+            addView(text("2 – 6", 13f, pal.textMuted).apply { gravity = Gravity.CENTER })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Apps per row")
+            .setView(box)
+            .setPositiveButton("Apply") { _, _ ->
+                Prefs.setGridColumns(this, seek.progress + 2)
+                showHome()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun fmtSize(bytes: Long): String = when {
+        bytes >= 1048576 -> String.format("%.1f MB", bytes / 1048576.0)
+        bytes >= 1024 -> String.format("%.0f kB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
+    private fun showManageApps() {
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        root.addView(header("Manage apps") { showHome() })
+        root.addView(spacer(12))
+        val clones = Store.clones(this)
+        if (clones.isNotEmpty()) {
+            val summary = text(
+                "${clones.size} clone(s) · calculating storage…",
+                14f, pal.textMuted
+            )
+            root.addView(summary)
+            root.addView(spacer(12))
+            exec.execute {
+                var totalAll = 0L
+                var cacheAll = 0L
+                for (rec in clones) {
+                    val dir = Engine.cloneDataDir(rec.pkg, rec.userId)
+                    totalAll += Engine.dirSize(dir)
+                    cacheAll += Engine.dirSize(java.io.File(dir, "cache"))
+                }
+                runOnUiThread {
+                    summary.text = "${clones.size} clone(s) · Storage ${fmtSize(totalAll)} · Cache ${fmtSize(cacheAll)}"
+                }
+            }
+        }
+        val selected = mutableSetOf<Pair<String, Int>>()
+        val boxes = mutableListOf<Pair<CheckBox, CloneRec>>()
+        if (clones.isEmpty()) {
+            root.addView(text(
+                "No clones yet.", 14f, pal.textMuted))
+        }
+        for (space in Store.spaces(this)) {
+            val list = clones.filter { it.userId == space }
+            if (list.isEmpty()) continue
+            val card = column(14).apply { background = rounded(pal.surface, 18) }
+            val head = row()
+            head.addView(text(
+                spaceName(space), 15f, pal.text, true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val allBox = CheckBox(this)
+            allBox.setOnCheckedChangeListener { _, checked ->
+                boxes.filter { it.second.userId == space }
+                    .forEach { it.first.isChecked = checked }
+            }
+            head.addView(allBox)
+            card.addView(head)
+            for (rec in list) {
+                val r = row().apply { setPadding(0, dp(8), 0, dp(8)) }
+                r.addView(ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+                    try {
+                        setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                    } catch (_: Exception) {
+                        setImageResource(android.R.drawable.sym_def_app_icon)
+                    }
+                })
+                val labels = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, 0, 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                labels.addView(text(rec.displayLabel, 15f, pal.text, true))
+                labels.addView(text(rec.pkg, 12f, pal.textMuted))
+                val sizeText = text(
+                    "Storage …", 12f, pal.textMuted)
+                labels.addView(sizeText)
+                exec.execute {
+                    val dir = Engine.cloneDataDir(rec.pkg, rec.userId)
+                    val total = Engine.dirSize(dir)
+                    val cache = Engine.dirSize(java.io.File(dir, "cache"))
+                    runOnUiThread {
+                        sizeText.text = "Storage ${fmtSize(total)} · Cache ${fmtSize(cache)}"
+                    }
+                }
+                r.addView(labels)
+                r.setOnClickListener { manageCloneActions(rec) }
+                val box = CheckBox(this)
+                box.setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(rec.pkg to rec.userId)
+                    else selected.remove(rec.pkg to rec.userId)
+                }
+                boxes.add(box to rec)
+                r.addView(box)
+                card.addView(r)
+            }
+            root.addView(card)
+            root.addView(spacer(12))
+        }
+        if (clones.isNotEmpty()) {
+            root.addView(button("Select all") {
+                boxes.forEach { it.first.isChecked = true }
+            })
+            root.addView(spacer(10))
+            root.addView(button("Delete selected", true) {
+                if (selected.isEmpty()) {
+                    toast("Nothing selected")
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Delete ${selected.size} clone(s)?")
+                        .setMessage("The selected clones and their account data will be destroyed. Original apps are not touched.")
+                        .setPositiveButton("Delete") { _, _ ->
+                            val targets = selected.toList()
+                            busy("Deleting…") {
+                                Engine.waitReady(8000)
+                                targets.forEach { Engine.deleteClone(it.first, it.second) }
+                                val all = Store.clones(this)
+                                all.removeAll { (it.pkg to it.userId) in targets }
+                                Store.save(this, all)
+                                null
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            })
+        }
+        root.addView(spacer(24))
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    private fun manageCloneActions(rec: CloneRec) {
+        val items = arrayOf(
+            "Clone info",
+            "Rename clone",
+            "Clear cache",
+            "Clear data",
+            "Stop app",
+            "Delete clone"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> cloneInfo(rec)
+                    1 -> renameClone(rec) { showManageApps() }
+                    2 -> clearCloneCache(rec) { showManageApps() }
+                    3 -> confirmClearData(rec) { showManageApps() }
+                    4 -> exec.execute { Engine.stop(rec.pkg, rec.userId) }
+                    5 -> confirmDeleteClone(rec) { showManageApps() }
+                }
+            }
+            .show()
+    }
+
+    private fun showNotifications() {
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        root.addView(header("Notifications") { showHome() })
+        root.addView(spacer(12))
+        val clones = Store.clones(this)
+        if (clones.isEmpty()) {
+            root.addView(text(
+                "No clones yet.", 14f, pal.textMuted))
+        }
+        for (space in Store.spaces(this)) {
+            val list = clones.filter { it.userId == space }
+            if (list.isEmpty()) continue
+            val card = column(14).apply { background = rounded(pal.surface, 18) }
+            val head = row()
+            head.addView(text(
+                spaceName(space), 15f, pal.text, true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            head.addView(Switch(this).apply {
+                isChecked = Prefs.notifMaster(this@MainActivity, space)
+                setOnCheckedChangeListener { _, v ->
+                    Prefs.setNotifMaster(this@MainActivity, space, v)
+                }
+            })
+            card.addView(head)
+            for (rec in list) {
+                val r = row().apply { setPadding(0, dp(8), 0, dp(8)) }
+                r.addView(ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                    try {
+                        setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                    } catch (_: Exception) {
+                        setImageResource(android.R.drawable.sym_def_app_icon)
+                    }
+                })
+                val labels = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, 0, 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                labels.addView(text(rec.displayLabel, 15f, pal.text, true))
+                labels.addView(text(rec.pkg, 12f, pal.textMuted))
+                r.addView(labels)
+                r.addView(Switch(this).apply {
+                    isChecked = rec.notifications
+                    setOnCheckedChangeListener { _, v ->
+                        val all = Store.clones(this@MainActivity)
+                        val i = all.indexOfFirst {
+                            it.pkg == rec.pkg && it.userId == rec.userId
+                        }
+                        if (i >= 0) {
+                            all[i] = all[i].copy(notifications = v)
+                            Store.save(this@MainActivity, all)
+                        }
+                    }
+                })
+                card.addView(r)
+            }
+            root.addView(card)
+            root.addView(spacer(12))
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    // ---------- private space PIN keypad ----------
+
+    private fun showPinPad() {
+        pal = Prefs.palette(this)
+        var stage = if (Prefs.pinHash(this) != null) 0 else 1 // 0 verify, 1 new, 2 confirm
+        var firstPin = ""
+        var entered = ""
+        val root = column(24)
+        root.addView(header("Private space") { showSettings() })
+        root.addView(spacer(24))
+        val title = text("", 24f, pal.text, true).apply { gravity = Gravity.CENTER }
+        val sub = text("", 14f, pal.textMuted).apply { gravity = Gravity.CENTER }
+        val dots = text("", 26f, pal.accent, true).apply { gravity = Gravity.CENTER }
+        fun refresh() {
+            title.text = when (stage) {
+                0 -> "Enter your current PIN"
+                1 -> "Set your private PIN"
+                else -> "Confirm your PIN"
+            }
+            sub.text = "This PIN protects hidden clones and the secret zone on this device."
+            dots.text = "●".repeat(entered.length) +
+                "○".repeat((4 - entered.length).coerceAtLeast(0))
+        }
+        root.addView(title)
+        root.addView(spacer(8))
+        root.addView(sub)
+        root.addView(spacer(16))
+        root.addView(dots)
+        root.addView(spacer(20))
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "Clear", "0", "⌫")
+        val grid = GridLayout(this).apply { columnCount = 3 }
+        val cellW = (resources.displayMetrics.widthPixels - dp(48)) / 3
+        for (key in keys) {
+            val cell = text(key, 22f, pal.text, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(pal.surface, 999)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = cellW - dp(12)
+                    height = dp(72)
+                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                }
+                setOnClickListener {
+                    when {
+                        key == "⌫" -> entered = entered.dropLast(1)
+                        key.length > 1 -> entered = ""
+                        entered.length < 8 -> entered += key
+                    }
+                    refresh()
+                }
+            }
+            grid.addView(cell)
+        }
+        root.addView(grid)
+        root.addView(spacer(16))
+        val actions = row()
+        actions.addView(button("Cancel") { showSettings() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        actions.addView(spacer(1).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(12), 1)
+        })
+        actions.addView(button("Next", true) {
+            when (stage) {
+                0 -> if (hashPin(entered) == Prefs.pinHash(this)) {
+                    stage = 1; entered = ""; refresh()
+                } else {
+                    toast("Wrong PIN"); entered = ""; refresh()
+                }
+                1 -> if (entered.length >= 4) {
+                    firstPin = entered; stage = 2; entered = ""; refresh()
+                } else toast("PIN must be at least 4 digits")
+                else -> if (entered == firstPin) {
+                    Prefs.setPinHash(this, hashPin(entered))
+                    toast("Private PIN saved")
+                    showSettings()
+                } else {
+                    toast("PINs do not match")
+                    stage = 1; entered = ""; firstPin = ""; refresh()
+                }
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        root.addView(actions)
+        if (Prefs.pinHash(this) != null) {
+            root.addView(spacer(12))
+            root.addView(button("Remove PIN") {
+                askPin("Remove PIN") {
+                    Prefs.setPinHash(this, null)
+                    toast("PIN removed")
+                    showSettings()
+                }
+            })
+        }
+        refresh()
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(pal.bg)
+            addView(root)
+        })
+    }
+
+    // ---------- crash logs / permissions ----------
+
+    private fun showCrashLogs() {
+        pal = Prefs.palette(this)
+        val file = java.io.File(filesDir, "crash.log")
+        val content = if (file.exists()) file.readText() else ""
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        val head = header("Crash logs") { showSettings() }
+        head.addView(text("↗", 22f, pal.accent, true).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "Share crash log"
+            setOnClickListener {
+                if (content.isBlank()) {
+                    toast("Nothing to share")
+                } else try {
+                    startActivity(Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, content.takeLast(20000))
+                        }, "Share crash log"))
+                } catch (_: Exception) {
+                }
+            }
+        })
+        head.addView(text("🗑", 20f, pal.accent).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "Clear crash logs"
+            setOnClickListener {
+                file.delete()
+                showCrashLogs()
+            }
+        })
+        root.addView(head)
+        root.addView(spacer(12))
+        val card = column(14).apply { background = rounded(pal.surface, 18) }
+        if (content.isBlank()) {
+            card.addView(text(
+                "No crash logs yet",
+                16f, pal.text, true))
+            card.addView(spacer(6))
+            card.addView(text(
+                "If SaifSpace ever crashes, a local record will appear here. " +
+                    "Nothing is uploaded automatically — sharing is always your choice.",
+                14f, pal.textMuted))
+        } else {
+            card.addView(text(content.takeLast(20000), 12f, pal.text).apply {
+                typeface = android.graphics.Typeface.MONOSPACE
+            })
+        }
+        root.addView(card)
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    private fun showPermissions() {
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        root.addView(header(
+            "Permission management") { showSettings() })
+        root.addView(spacer(12))
+        fun permRow(name: String, why: String, status: String, open: () -> Unit) {
+            val r = row().apply {
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(pal.surface, 14)
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
+                lp.bottomMargin = dp(8)
+                layoutParams = lp
+                setOnClickListener { open() }
+            }
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            labels.addView(text(name, 15f, pal.text, true))
+            labels.addView(text(why, 13f, pal.textMuted))
+            r.addView(labels)
+            r.addView(text(status, 14f, pal.accent, true))
+            root.addView(r)
+        }
+        fun allowed(b: Boolean) =
+            if (b) "Allowed" else "Not allowed"
+        fun appSettings() {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        permRow("Notifications",
+            "Alerts from clones running inside SaifSpace",
+            allowed(nm?.areNotificationsEnabled() == true)) {
+            try {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: Exception) { appSettings() }
+        }
+        permRow("Camera",
+            "For clones that scan, capture or use video input",
+            allowed(checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED)) { appSettings() }
+        val mediaPerm = if (Build.VERSION.SDK_INT >= 33)
+            android.Manifest.permission.READ_MEDIA_IMAGES
+        else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        permRow("Photos and media",
+            "For clones that read photos, videos or imported files",
+            allowed(checkSelfPermission(mediaPerm) ==
+                PackageManager.PERMISSION_GRANTED)) { appSettings() }
+        permRow("Display over other apps",
+            "Floating windows and quick entry points for clones",
+            allowed(Settings.canDrawOverlays(this))) {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) { appSettings() }
+        }
+        val usageAllowed = try {
+            val aom = getSystemService(AppOpsManager::class.java)
+            aom?.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) { false }
+        permRow("Usage access",
+            "Helps launch, switching and keeping clones alive",
+            allowed(usageAllowed)) {
+            try {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (_: Exception) { appSettings() }
+        }
+        val pm = getSystemService(PowerManager::class.java)
+        val unrestricted = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        permRow("Battery optimisation",
+            "Unrestricted keeps clones and notifications reliable",
+            if (unrestricted) "Unrestricted"
+            else "Optimised") {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) { appSettings() }
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    // ---------- settings / secret / about ----------
+
+    private fun settingRow(label: String, value: String, onClick: () -> Unit): LinearLayout {
+        val r = row().apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(pal.surface, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+            setOnClickListener { onClick() }
+        }
+        r.addView(text(label, 15f, pal.text).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        r.addView(text(value, 14f, pal.accent, true))
+        return r
+    }
+
+    private fun choose(title: String, options: List<Pair<String, String>>, apply: (String) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(options.map { it.first }.toTypedArray()) { _, i ->
+                apply(options[i].second)
+                pal = Prefs.palette(this)
+                showSettings()
+            }
+            .show()
+    }
+
+    private fun showSettings() {
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        root.addView(header("Settings") { showHome() })
+        root.addView(spacer(14))
+        root.addView(settingRow("Theme", Prefs.themeMode(this)) {
+            choose("Theme", listOf(
+                "Device" to "device",
+                "Dark" to "dark",
+                "Light" to "light"
+            )) { Prefs.setThemeMode(this, it) }
+        })
+        val bioRow = row().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(pal.surface, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+        }
+        bioRow.addView(text("Biometric unlock", 15f, pal.text).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        bioRow.addView(Switch(this).apply {
+            isChecked = Prefs.biometric(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setBiometric(this@MainActivity, v) }
+        })
+        root.addView(bioRow)
+        root.addView(settingRow("Secret zone", "›") {
+            askPin("Secret zone") { showSecret() }
+        })
+        root.addView(settingRow(
+            "Google services in Space ${currentSpace + 1}",
+            if (Engine.gmsInstalled(currentSpace)) "Installed"
+            else "Install"
+        ) {
+            busy("Installing Google services…") {
+                Engine.waitReady(10000)
+                val (ok, err) = Engine.installGms(currentSpace)
+                if (ok) null else err ?: "GMS install failed"
+            }
+        })
+        root.addView(settingRow(
+            "All-files access (clone file access)", "›"
+        ) {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ))
+            } catch (_: Exception) {
+                toast("Open system Settings to grant access")
+            }
+        })
+        root.addView(settingRow("Backup configuration", "›") {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "saifspace-backup.json")
+            }
+            startActivityForResult(intent, 43)
+        })
+        root.addView(settingRow("Restore configuration", "›") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+            }
+            startActivityForResult(intent, 44)
+        })
+        root.addView(settingRow("Check for updates", "›") {
+            try {
+                startActivity(Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/TariqueCode/SaifSpace/releases")
+                ))
+            } catch (_: Exception) {
+                toast("github.com/TariqueCode/SaifSpace/releases")
+            }
+        })
+        root.addView(settingRow(
+            "Private space",
+            if (Prefs.pinHash(this) == null) "Set PIN"
+            else "PIN on"
+        ) { showPinPad() })
+        val gmsRow = row().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(pal.surface, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+        }
+        gmsRow.addView(text(
+            "Auto-install Google Play services",
+            15f, pal.text
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        gmsRow.addView(Switch(this).apply {
+            isChecked = Prefs.autoGms(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setAutoGms(this@MainActivity, v) }
+        })
+        root.addView(gmsRow)
+        val keepRow = row().apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(pal.surface, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+        }
+        val keepLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        keepLabels.addView(text(
+            "Keep clones online", 15f, pal.text))
+        keepLabels.addView(text(
+            "Shows a quiet notification so accounts stay resident. Some phones may still stop background apps.",
+            12f, pal.textMuted))
+        keepRow.addView(keepLabels)
+        keepRow.addView(Switch(this).apply {
+            isChecked = Prefs.keepAlive(this@MainActivity)
+            setOnCheckedChangeListener { _, v ->
+                Prefs.setKeepAlive(this@MainActivity, v)
+                KeepAliveService.setEnabled(this@MainActivity, v)
+            }
+        })
+        root.addView(keepRow)
+        root.addView(settingRow("Crash logs", "›") { showCrashLogs() })
+        root.addView(settingRow(
+            "Permission management", "›") { showPermissions() })
+        root.addView(settingRow("System app settings", "›") {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        })
+        root.addView(settingRow("About & Developer", "›") {
+            showAbout()
+        })
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    private fun showSecret() {
+        val hidden = Store.clones(this).filter { it.hidden }
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+        root.addView(header("Secret zone") { showSettings() })
+        root.addView(spacer(12))
+        if (hidden.isEmpty()) {
+            root.addView(text(
+                "No hidden clones. Long-press a clone to hide it here.",
+                14f, pal.textMuted
+            ))
+        } else {
+            root.addView(cloneGrid(hidden))
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+
+    // About & Developer — fully in English (Saif's order, 2026-12-16).
+    // Developer profile facts taken from https://saif.info.bd on 2026-12-16.
+    // Theme follows the app setting: Dark / Light / Device. No animation.
+    // The logo is shown transparent, with no background set behind it.
+    private fun showAbout() {
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column()
+
+        fun section(title: String) {
+            root.addView(spacer(18))
+            root.addView(text(title, 17f, pal.accent, true))
+            root.addView(spacer(6))
+        }
+        fun body(s: String) {
+            root.addView(text(s, 14f, pal.text).apply { setLineSpacing(0f, 1.25f) })
+        }
+        fun card(block: LinearLayout.() -> Unit) {
+            val c = column(14).apply {
+                background = rounded(pal.surface, 18)
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.bottomMargin = dp(8)
+                layoutParams = lp
+            }
+            c.block()
+            root.addView(c)
+        }
+        fun fact(label: String, value: String) {
+            val r = row().apply { setPadding(0, dp(3), 0, dp(3)) }
+            r.addView(text(label, 13f, pal.textMuted, true).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            r.addView(text(value, 14f, pal.text).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            root.addView(r)
+        }
+        fun openUrl(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                toast(url)
+            }
+        }
+
+        root.addView(header("About") { showSettings() })
+        root.addView(spacer(10))
+
+        // Logo — transparent PNG exactly as supplied, no background behind it.
+        root.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(120)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            contentDescription = "SaifSpace logo"
+        })
+        root.addView(spacer(8))
+        root.addView(text("SaifSpace", 26f, pal.text, true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        root.addView(text(
+            "Version 0.1.0 · bd.info.saif.space",
+            13f, pal.textMuted
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        root.addView(text(
+            "${Build.MANUFACTURER} ${Build.MODEL} · Android " +
+                "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+                (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+            12f, pal.textMuted
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        root.addView(spacer(6))
+        root.addView(text(
+            "Run multiple accounts of the same app on one phone — " +
+                "every premium feature free, no ads, open source.",
+            14f, pal.text
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setLineSpacing(0f, 1.25f)
+        })
+
+        section("About SaifSpace")
+        body(
+            "SaifSpace is an Android app that lets you run several independent " +
+                "copies of the same app on a single phone, without root. Each copy " +
+                "lives in its own isolated space with its own account, data, " +
+                "notifications and storage, so your personal and work accounts can " +
+                "stay signed in at the same time and you can switch between them " +
+                "in one tap.\n\n" +
+                "Unlike similar apps, SaifSpace has no VIP tier and no paywall: " +
+                "every premium feature is free for everyone, and there are no ads " +
+                "anywhere. It needs no account, carries no analytics or tracking, " +
+                "and your clone data never leaves your phone."
+        )
+
+        section("What you can do")
+        body(
+            "• Clone any installed app into a space, including split-APK apps\n" +
+                "• Create multiple spaces, each with its own set of clones\n" +
+                "• Install apps from file inside a space: APK, XAPK, APKM, APKS or ZIP\n" +
+                "• Install a package whose signature differs from the system-installed " +
+                "copy, side by side, without uninstalling the original — the " +
+                "signature fingerprint is shown and a mismatch is clearly warned\n" +
+                "• Keep clones private in a secret zone behind a PIN and biometric lock\n" +
+                "• Manage notifications and storage per clone\n" +
+                "• Add home-screen shortcuts for individual clone accounts\n" +
+                "• Install Google services inside a space where supported\n" +
+                "• Customise theme (Dark / Light / Device) and grid layout"
+        )
+
+        section("How it works")
+        body(
+            "SaifSpace uses an on-device virtualization engine. Cloned apps run " +
+                "inside a virtual environment managed by SaifSpace, with separate " +
+                "virtual user profiles per space. The original app on your phone " +
+                "is never modified, and deleting a clone destroys only that " +
+                "clone's data."
+        )
+
+        section("Privacy & security")
+        body(
+            "No ads, no analytics, no tracking and no SaifSpace account. Clone " +
+                "data stays on your device. Upstream code that uploaded logs, " +
+                "spoofed device identity or hid the virtual environment was " +
+                "removed before release. The app is open source, so anyone can " +
+                "verify exactly what it does."
+        )
+
+        section("Honest limits")
+        body(
+            "Banking, payment and integrity-checked apps may detect the virtual " +
+                "environment and refuse to run; SaifSpace does not bypass those " +
+                "checks. Google sign-in inside a clone can fail even with Google " +
+                "services installed. Compatibility varies by Android version, " +
+                "device maker and the target app, and some apps may need battery " +
+                "optimisation turned off to keep notifications reliable."
+        )
+
+        section("Developer")
+        card {
+            // Developer portrait: ONE vector, no background at all — only
+            // the line art, tinted per theme (Dark / Light / Device).
+            // A faint offset copy behind gives a duotone highlight.
+            val frame = FrameLayout(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(190), dp(190)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+            }
+            val backTint = if (pal.dark) Brand.MAGENTA else Brand.VIOLET
+            val frontTint = if (pal.dark) 0xFF8FF2FF.toInt() else Brand.DEEP_NAVY
+            val shadow = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.developer_vector)
+                setColorFilter(backTint)
+                alpha = if (pal.dark) 0.55f else 0.35f
+                layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
+                    gravity = Gravity.CENTER
+                    leftMargin = dp(5)
+                    topMargin = dp(3)
+                }
+            }
+            val portrait = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.developer_vector)
+                setColorFilter(frontTint)
+                layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
+                    gravity = Gravity.CENTER
+                }
+                contentDescription = "Developer portrait"
+            }
+            frame.addView(shadow)
+            frame.addView(portrait)
+            addView(frame)
+            addView(spacer(10))
+            frame.alpha = 0f
+            frame.scaleX = 0.94f
+            frame.scaleY = 0.94f
+            frame.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650).start()
+            addView(text("Saif Al-Islam", 20f, pal.text, true).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            })
+            addView(spacer(2))
+            addView(text(
+                "Full-Stack Software Engineer & Digital Solutions Developer",
+                14f, pal.accent, true
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            addView(spacer(8))
+            addView(text(
+                "I engineer digital solutions — from idea to production: websites, " +
+                    "applications, software, APIs and automation built around real " +
+                    "needs. I design and develop modern digital products with a " +
+                    "full-stack mindset: clean interfaces, reliable backends, " +
+                    "secure integrations and production-ready infrastructure.\n\n" +
+                    "I'm Saif Al-Islam, a Bangladesh-based Full-Stack Software " +
+                    "Engineer & Digital Solutions Developer. I work across " +
+                    "interfaces, application logic, databases, APIs, automation " +
+                    "and deployment — bringing the different layers together into " +
+                    "one coherent solution. My approach is practical: understand " +
+                    "the problem first, choose technology for the job, build in a " +
+                    "maintainable way, test the important paths, then deploy with " +
+                    "production in mind.",
+                14f, pal.text
+            ).apply { setLineSpacing(0f, 1.25f) })
+        }
+        fact("Core role", "Full-Stack Software Engineer")
+        fact("Specialty", "Digital Solutions & Systems")
+        fact("Base", "Bangladesh")
+        fact("Work mode", "Remote / Worldwide")
+        fact("Focus", "Web • Software • APIs • Automation")
+        fact("Communication", "English and Bengali")
+        fact("Availability", "Available for selected projects")
+        fact("Website", "saif.info.bd")
+
+        section("What the developer builds")
+        body(
+            "• Web Development — fast, responsive, accessible websites\n" +
+                "• Web Applications — dashboards, portals, authentication, APIs\n" +
+                "• Custom Software — business systems and workflow tools\n" +
+                "• APIs & Integrations — REST/JSON, webhooks, payments\n" +
+                "• Automation — Python workflows and developer tools\n" +
+                "• Infrastructure — Linux / VPS / cPanel, DNS, SSL, deployment\n" +
+                "• Android & API-connected apps"
+        )
+
+        section("Engineering stack")
+        body(
+            "HTML5, CSS3, JavaScript, TypeScript, React, Next.js, PHP, Laravel, " +
+                "Node.js, Python, MySQL, PostgreSQL, REST APIs, Docker, Linux, " +
+                "Git, GitHub, Apache, Nginx, PHP-FPM, FFmpeg, HLS, Android, " +
+                "Security, Automation and DevOps."
+        )
+
+        root.addView(spacer(16))
+        root.addView(button("Developer Website — saif.info.bd", true) {
+            openUrl("https://saif.info.bd")
+        })
+        root.addView(spacer(10))
+        root.addView(button("SaifSpace Source Code — GitHub") {
+            openUrl("https://github.com/TariqueCode/SaifSpace")
+        })
+
+        section("Help & FAQ")
+        body(
+            "How do I add a second account? Tap +, choose the app, then sign " +
+                "in inside the clone with your other account.\n\n" +
+                "Can I install an app that is not on my phone? Yes — use " +
+                "Install from file and pick an APK, XAPK, APKM, APKS or ZIP " +
+                "package. If its signature differs from the installed copy, " +
+                "SaifSpace shows the fingerprint and warns you first.\n\n" +
+                "Why does a banking app refuse to run? Some apps check for a " +
+                "virtual environment and block it. SaifSpace does not bypass " +
+                "those checks.\n\n" +
+                "Notifications are late — what can I do? Allow notifications " +
+                "for SaifSpace and turn off battery optimisation for it in " +
+                "system Settings.\n\n" +
+                "Does deleting a clone affect the original app? No. Only the " +
+                "clone and its data are removed."
+        )
+
+        section("Licence & credits")
+        body(
+            "SaifSpace is open source under the Apache License 2.0. The " +
+                "virtualization engine is based on the BlackBox family, " +
+                "including NewBlackbox (ALEX5402) and split-APK support from " +
+                "MaxCloner, used under Apache-2.0 with attribution. Spoofing, " +
+                "anti-detection, VPN mode and log-upload code from upstream " +
+                "were removed.\n\n" +
+                "© Saif Al-Islam — saif.info.bd"
+        )
+        root.addView(spacer(20))
+
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        showHome()
+    }
+}
