@@ -51,6 +51,24 @@ jobs:
             echo "SIGNING=debug-fallback" >> "$GITHUB_ENV"
           fi
 
+      - name: Generate BR reflection sources (processor not invoked by AGP)
+        run: |
+          ./gradlew :compiler:jar :black-reflection:jar --stacktrace
+          JAVAPOET=$(find ~/.gradle/caches -name 'javapoet-1.13.0.jar' | head -1)
+          AUTOSVC=$(find ~/.gradle/caches -name 'auto-service-annotations-*.jar' | head -1)
+          echo "javapoet=$JAVAPOET autosvc=$AUTOSVC"
+          mkdir -p /tmp/brgen /tmp/brclasses
+          find Bcore/src/main/java/black -name '*.java' > /tmp/black-sources.txt
+          wc -l /tmp/black-sources.txt
+          javac -proc:only \
+            -processor top.niunaijun.blackreflection.BlackReflectionProcessor \
+            -processorpath "compiler/build/libs/compiler.jar:black-reflection/build/libs/black-reflection.jar:$JAVAPOET:$AUTOSVC" \
+            -cp "$ANDROID_HOME/platforms/android-35/android.jar:black-reflection/build/libs/black-reflection.jar" \
+            -s /tmp/brgen -d /tmp/brclasses @/tmp/black-sources.txt
+          find /tmp/brgen -name '*.java' | wc -l
+          cp -r /tmp/brgen/* Bcore/src/main/java/
+          find Bcore/src/main/java/black -name 'BR*.java' | wc -l
+
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
