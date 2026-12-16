@@ -640,16 +640,16 @@ class MainActivity : Activity() {
             root.addView(spacer(10))
         }
 
-        fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
-            val card = row().apply {
+        fun spaceCard(space: Int, list: List<CloneRec>): FrameLayout {
+            val card = FrameLayout(this).apply {
                 background = rounded(pal.surface, 18, pal.divider)
-                setPadding(dp(18), dp(14), dp(4), dp(14))
-                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(14))
             }
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             val expanded = expandedSpace == space
             content.addView(text(
@@ -672,9 +672,10 @@ class MainActivity : Activity() {
             card.addView(icon(R.drawable.ic_more, "Space options") {
                 spaceCardMenu(space, it)
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                    gravity = Gravity.TOP
-                    topMargin = -dp(6)
+                layoutParams = FrameLayout.LayoutParams(dp(44), dp(44)).apply {
+                    gravity = Gravity.TOP or Gravity.END
+                    topMargin = -dp(8)
+                    marginEnd = -dp(10)
                 }
             })
             return card
@@ -1520,8 +1521,6 @@ class MainActivity : Activity() {
             indeterminateTintList =
                 android.content.res.ColorStateList.valueOf(pal.accent)
         })
-        loading.addView(spacer(14))
-        loading.addView(text("Loading your apps…", 14f, pal.textMuted))
         if (appsCache == null) list.addView(loading)
         exec.execute {
             val fresh = Engine.installedApps(this)
