@@ -201,6 +201,17 @@ class MainActivity : Activity() {
             addView(view)
         }
 
+
+    private fun icon(res: Int, desc: String, onClick: (View) -> Unit): ImageView =
+        ImageView(this).apply {
+            setImageResource(res)
+            setColorFilter(pal.accent)
+            contentDescription = desc
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setOnClickListener { onClick(it) }
+        }
+
     private fun dialogTheme(): Int =
         if (pal.dark) R.style.Theme_SaifSpace_Dialog_Dark else R.style.Theme_SaifSpace_Dialog_Light
 
@@ -334,52 +345,29 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        head.addView(text(
+        head.addView(icon(
             when (Prefs.themeMode(this)) {
-                "dark" -> "☾"
-                "light" -> "☀"
-                else -> "◐"
-            }, 22f, pal.accent, true).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "Theme: ${Prefs.themeMode(this@MainActivity)}"
-            setOnClickListener {
-                val next = when (Prefs.themeMode(this@MainActivity)) {
-                    "device" -> "dark"
-                    "dark" -> "light"
-                    else -> "device"
-                }
-                Prefs.setThemeMode(this@MainActivity, next)
-                toast("Theme: ${next.replaceFirstChar { it.uppercase() }}")
-                showHome()
+                "dark" -> R.drawable.ic_moon
+                "light" -> R.drawable.ic_sun
+                else -> R.drawable.ic_device
+            }, "Theme") {
+            val next = when (Prefs.themeMode(this@MainActivity)) {
+                "device" -> "dark"
+                "dark" -> "light"
+                else -> "device"
             }
+            Prefs.setThemeMode(this@MainActivity, next)
+            toast("Theme: ${next.replaceFirstChar { it.uppercase() }}")
+            showHome()
         })
-        head.addView(text("⚙", 24f, pal.accent).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "Settings"
-            setOnClickListener { showSettings() }
-        })
-        head.addView(text("⋮", 26f, pal.accent, true).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            contentDescription = "More options"
-            setOnClickListener { homeOverflow(it) }
-        })
+        head.addView(icon(R.drawable.ic_settings, "Settings") { showSettings() })
+        head.addView(icon(R.drawable.ic_more, "More options") { homeOverflow(it) })
         root.addView(head)
-        root.addView(text(
-            "Every premium feature free · No ads",
-            13f, pal.textMuted
-        ))
         root.addView(spacer(8))
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
             val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
             val cardHead = row()
-            cardHead.addView(text("${space + 1}", 13f, android.graphics.Color.WHITE, true).apply {
-                background = gradientBg()
-                setPadding(dp(10), dp(3), dp(10), dp(3))
-            })
-            cardHead.addView(spacer(1).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(10), 1)
-            })
             cardHead.addView(text(
                 "${spaceName(space)} · ${list.size} apps",
                 15f, pal.text, true
@@ -387,10 +375,8 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            cardHead.addView(text("⋮", 24f, pal.accent, true).apply {
-                setPadding(dp(12), 0, dp(2), 0)
-                contentDescription = "Space options"
-                setOnClickListener { spaceCardMenu(space, it) }
+            cardHead.addView(icon(R.drawable.ic_more, "Space options") {
+                spaceCardMenu(space, it)
             })
             val expanded = expandedSpace == space
             cardHead.setOnClickListener {
@@ -618,18 +604,18 @@ class MainActivity : Activity() {
 
     private fun cloneOptions(rec: CloneRec, anchor: View) {
         val items = listOf(
-            "✎  Rename clone",
-            "ⓘ  Clone info",
-            "▦  Browse app data (developer)",
-            "⤓  Export data to SaifSpace folder",
-            "↗  Create home-screen shortcut",
-            if (rec.hidden) "◐  Unhide from secret zone" else "◐  Hide in secret zone",
-            "♪  Notifications: ${if (rec.notifications) "On" else "Off"}",
-            "⟳  Update from installed app",
-            "⌫  Clear cache",
-            "⌫  Clear data",
-            "■  Stop app",
-            "✕  Delete clone"
+            "Rename clone",
+            "Clone info",
+            "Browse app data (developer)",
+            "Export data to SaifSpace folder",
+            "Create home-screen shortcut",
+            if (rec.hidden) "Unhide from secret zone" else "Hide in secret zone",
+            "Notifications: ${if (rec.notifications) "On" else "Off"}",
+            "Update from installed app",
+            "Clear cache",
+            "Clear data",
+            "Stop app",
+            "Delete clone"
         )
         popupMenu(anchor, items) { which ->
             when (which) {
@@ -977,12 +963,12 @@ class MainActivity : Activity() {
     private fun spaceCardMenu(space: Int, anchor: View) {
         val count = Store.clones(this).count { it.userId == space }
         val items = mutableListOf(
-            "＋  Install app in ${spaceName(space)}",
-            "✎  Rename space",
-            "⌫  Uninstall all apps in this space"
+            "Install app in ${spaceName(space)}",
+            "Rename space",
+            "Uninstall all apps in this space"
         )
         if (Store.spaces(this).size > 1) {
-            items.add("✕  Delete this space")
+            items.add("Delete this space")
         }
         popupMenu(anchor, items) { which ->
             when (which) {
@@ -1287,9 +1273,9 @@ class MainActivity : Activity() {
 
     private fun pickerOverflow(anchor: View) {
         val items = listOf(
-            if (pickerMulti) "☑  Select: on" else "☑  Select multiple",
-            "▦  Space",
-            "⤓  Import from file"
+            if (pickerMulti) "Select: on" else "Select multiple",
+            "Space",
+            "Import from file"
         )
         popupMenu(anchor, items) { which ->
             when (which) {
@@ -1551,13 +1537,13 @@ class MainActivity : Activity() {
         // Settings (already the gear) and Restart engine (same as stop
         // all) were removed in the 2026-12-16 curation pass.
         val items = listOf(
-            "▦  Manage apps",
-            "♪  Notifications",
-            "☰  Group by",
-            "⊞  Apps per row",
-            if (Prefs.showHidden(this)) "◐  Hide hidden apps"
-            else "◐  Show hidden apps",
-            "■  Stop all clones"
+            "Manage apps",
+            "Notifications",
+            "Group by",
+            "Apps per row",
+            if (Prefs.showHidden(this)) "Hide hidden apps"
+            else "Show hidden apps",
+            "Stop all clones"
         )
         popupMenu(anchor, items) { which ->
                 when (which) {
