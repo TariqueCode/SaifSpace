@@ -2529,6 +2529,7 @@ class MainActivity : Activity() {
                             }, "Share diagnostics"))
                     } catch (_: Exception) { toast("Could not share") }
                 }
+                null
             }
         })
         root.addView(spacer(12))
