@@ -1535,34 +1535,6 @@ class MainActivity : Activity() {
             ) { cloneSelected() })
         }
         root.addView(spacer(10))
-        val searchRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        val search = EditText(this).apply {
-            setTextColor(pal.text)
-            setHintTextColor(pal.textMuted)
-            hint = "Search apps"
-            setText(pickerQuery)
-            background = rounded(pal.surface, 14, pal.divider)
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            layoutParams = LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnEditorActionListener { _, _, _ ->
-                pickerQuery = text.toString()
-                showPicker()
-                true
-            }
-        }
-        searchRow.addView(search)
-        searchRow.addView(icon(R.drawable.ic_folder, "Install from file") {
-            pickFile()
-        }.apply {
-            background = gradientBg()
-            val lp = LinearLayout.LayoutParams(dp(46), dp(46))
-            lp.marginStart = dp(10)
-            layoutParams = lp
-            setColorFilter(android.graphics.Color.WHITE)
-        })
-        root.addView(searchRow)
-        root.addView(spacer(10))
         val tabs = row()
         for ((label, system) in listOf("User" to false, "System" to true)) {
             val selected = pickerTabSystem == system
@@ -1577,7 +1549,7 @@ class MainActivity : Activity() {
                 layoutParams = lp
                 setOnClickListener {
                     pickerTabSystem = system
-                    pickerQuery = search.text.toString()
+                    /* keep pickerQuery */
                     showPicker()
                 }
             })
