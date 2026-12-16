@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var lastPermState = ""
     private var currentSpace = 0
     private var expandedSpace: Int? = null
+    private var homeQuery = ""
     private var pickerTabSystem = false
     private var pickerQuery = ""
     private var pickerCustomSpace: Int? = null
@@ -505,7 +506,12 @@ class MainActivity : Activity() {
         pal = Prefs.palette(this)
         val spaces = Store.spaces(this)
         if (currentSpace !in spaces) currentSpace = spaces.first()
-        val clones = Store.clones(this).filter { Prefs.showHidden(this) || !it.hidden }
+        val clones = Store.clones(this).filter {
+            (Prefs.showHidden(this) || !it.hidden) &&
+                (homeQuery.isBlank() ||
+                    it.displayLabel.contains(homeQuery, true) ||
+                    spaceName(it.userId).contains(homeQuery, true))
+        }
         val frame = FrameLayout(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column()
@@ -519,6 +525,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        head.addView(icon(R.drawable.ic_search, "Search") { showHomeSearch() })
         head.addView(icon(
             when (Prefs.themeMode(this)) {
                 "dark" -> R.drawable.ic_moon
@@ -537,6 +544,21 @@ class MainActivity : Activity() {
         head.addView(icon(R.drawable.ic_settings, "Settings") { showSettings() })
         head.addView(icon(R.drawable.ic_more, "More options") { homeOverflow(it) })
         root.addView(head)
+        if (homeQuery.isNotEmpty()) {
+            val bar = row().apply {
+                background = rounded(pal.surface, 14, pal.divider)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            bar.addView(text("Search: $homeQuery", 13f, pal.text, true).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            bar.addView(text("Clear", 13f, pal.accent, true).apply {
+                setOnClickListener { homeQuery = ""; showHome() }
+            })
+            root.addView(spacer(8))
+            root.addView(bar)
+        }
         root.addView(spacer(8))
         if (!android.os.Environment.isExternalStorageManager()) {
             val banner = row().apply {
@@ -1495,6 +1517,44 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun showHomeSearch() {
+        val input = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(pal.surfaceAlt, 14)
+            hint = "Search apps or spaces"
+            setText(homeQuery)
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle("Search")
+            .setView(dialogWrap(input))
+            .setPositiveButton("Search") { _, _ ->
+                homeQuery = input.text.toString().trim()
+                showHome()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // Same app again in the same space goes to a fresh space automatically.
+    private fun resolveTarget(pkg: String, target: Int): Int {
+        val exists = Store.clones(this).any { it.pkg == pkg && it.userId == target }
+        if (!exists) return target
+        val spaces = Store.spaces(this)
+        val next = (spaces.maxOrNull() ?: -1) + 1
+        Engine.createSpace(next)
+        spaces.add(next)
+        Store.saveSpaces(this, spaces)
+        runOnUiThread {
+            toast("Already in ${spaceName(target)} — created ${spaceName(next)}")
+        }
+        return next
+    }
+
     private fun cloneSelected() {
         if (pickerSelected.isEmpty()) {
             toast("Nothing selected")
@@ -1583,9 +1643,9 @@ class MainActivity : Activity() {
     }
 
     private fun cloneApp(app: Engine.InstalledApp) {
-        val target = pickerTarget()
         busy("Cloning ${app.label}…") {
             Engine.waitReady(10000)
+            val target = resolveTarget(app.pkg, pickerTarget())
             val (ok, msg) = Engine.cloneInstalled(this, app.pkg, target)
             if (!ok) return@busy msg ?: "Clone failed"
             val all = Store.clones(this)
