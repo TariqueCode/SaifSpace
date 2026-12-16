@@ -324,7 +324,35 @@ class MainActivity : Activity() {
         val frame = FrameLayout(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column()
-        val head = header("SaifSpace")
+        val head = row()
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            contentDescription = "SaifSpace logo"
+        })
+        head.addView(text("  SaifSpace", 24f, pal.text, true).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(text(
+            when (Prefs.themeMode(this)) {
+                "dark" -> "☾"
+                "light" -> "☀"
+                else -> "◐"
+            }, 22f, pal.accent, true).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            contentDescription = "Theme: ${Prefs.themeMode(this@MainActivity)}"
+            setOnClickListener {
+                val next = when (Prefs.themeMode(this@MainActivity)) {
+                    "device" -> "dark"
+                    "dark" -> "light"
+                    else -> "device"
+                }
+                Prefs.setThemeMode(this@MainActivity, next)
+                toast("Theme: ${next.replaceFirstChar { it.uppercase() }}")
+                showHome()
+            }
+        })
         head.addView(text("⚙", 24f, pal.accent).apply {
             setPadding(dp(12), 0, dp(4), 0)
             contentDescription = "Settings"
@@ -343,7 +371,7 @@ class MainActivity : Activity() {
         root.addView(spacer(8))
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
-            val card = column(10).apply { background = rounded(pal.surface, 18) }
+            val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
             val cardHead = row()
             cardHead.addView(text("${space + 1}", 13f, android.graphics.Color.WHITE, true).apply {
                 background = gradientBg()
@@ -384,7 +412,7 @@ class MainActivity : Activity() {
                 if (clones.isEmpty()) {
                     root.addView(spaceCard(currentSpace, emptyList()))
                 } else {
-                    val card = column(10).apply { background = rounded(pal.surface, 18) }
+                    val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
                     card.addView(text("All clones", 15f, pal.text, true))
                     card.addView(spacer(12))
                     card.addView(cloneGrid(clones.sortedBy { it.displayLabel.lowercase() }))
@@ -397,7 +425,7 @@ class MainActivity : Activity() {
                 } else {
                     for ((label, list) in clones.groupBy { it.displayLabel }
                         .toSortedMap(compareBy { it.lowercase() })) {
-                        val card = column(10).apply { background = rounded(pal.surface, 18) }
+                        val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
                         card.addView(text(label, 15f, pal.text, true))
                         card.addView(spacer(12))
                         card.addView(cloneGrid(list.sortedBy { it.userId }))
@@ -422,7 +450,7 @@ class MainActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
             ).apply { shape = GradientDrawable.OVAL }
-            layoutParams = FrameLayout.LayoutParams(dp(64), dp(64)).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(58), dp(58)).apply {
                 gravity = Gravity.BOTTOM or Gravity.END
                 setMargins(0, 0, dp(20), dp(24))
             }
@@ -709,7 +737,7 @@ class MainActivity : Activity() {
                 for (f in entries) {
                     val r = row().apply {
                         setPadding(dp(10), dp(9), dp(10), dp(9))
-                        background = rounded(pal.surface, 14)
+                        background = rounded(pal.surface, 14, pal.divider)
                         val lp = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1203,7 +1231,7 @@ class MainActivity : Activity() {
     private fun appRow(app: Engine.InstalledApp): LinearLayout {
         val r = row().apply {
             setPadding(dp(6), dp(8), dp(6), dp(8))
-            background = rounded(pal.surface, 14)
+            background = rounded(pal.surface, 14, pal.divider)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -1653,7 +1681,7 @@ class MainActivity : Activity() {
         for (space in Store.spaces(this)) {
             val list = clones.filter { it.userId == space }
             if (list.isEmpty()) continue
-            val card = column(14).apply { background = rounded(pal.surface, 18) }
+            val card = column(14).apply { background = rounded(pal.surface, 18, pal.divider) }
             val head = row()
             head.addView(text(
                 spaceName(space), 15f, pal.text, true
@@ -1782,7 +1810,7 @@ class MainActivity : Activity() {
         for (space in Store.spaces(this)) {
             val list = clones.filter { it.userId == space }
             if (list.isEmpty()) continue
-            val card = column(14).apply { background = rounded(pal.surface, 18) }
+            val card = column(14).apply { background = rounded(pal.surface, 18, pal.divider) }
             val head = row()
             head.addView(text(
                 spaceName(space), 15f, pal.text, true
@@ -1975,7 +2003,7 @@ class MainActivity : Activity() {
         })
         root.addView(head)
         root.addView(spacer(12))
-        val card = column(14).apply { background = rounded(pal.surface, 18) }
+        val card = column(14).apply { background = rounded(pal.surface, 18, pal.divider) }
         if (content.isBlank()) {
             card.addView(text(
                 "No crash logs yet",
@@ -2005,7 +2033,7 @@ class MainActivity : Activity() {
         fun permRow(name: String, why: String, status: String, open: () -> Unit) {
             val r = row().apply {
                 setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = rounded(pal.surface, 14)
+                background = rounded(pal.surface, 14, pal.divider)
                 val lp = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -2097,7 +2125,7 @@ class MainActivity : Activity() {
     private fun settingRow(label: String, value: String, onClick: () -> Unit): LinearLayout {
         val r = row().apply {
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(pal.surface, 14)
+            background = rounded(pal.surface, 14, pal.divider)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -2138,7 +2166,7 @@ class MainActivity : Activity() {
         })
         val bioRow = row().apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(pal.surface, 14)
+            background = rounded(pal.surface, 14, pal.divider)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -2211,7 +2239,7 @@ class MainActivity : Activity() {
         ) { showPinPad() })
         val gmsRow = row().apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(pal.surface, 14)
+            background = rounded(pal.surface, 14, pal.divider)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -2231,7 +2259,7 @@ class MainActivity : Activity() {
         root.addView(gmsRow)
         val keepRow = row().apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(pal.surface, 14)
+            background = rounded(pal.surface, 14, pal.divider)
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -2313,7 +2341,7 @@ class MainActivity : Activity() {
         }
         fun card(block: LinearLayout.() -> Unit) {
             val c = column(14).apply {
-                background = rounded(pal.surface, 18)
+                background = rounded(pal.surface, 18, pal.divider)
                 val lp = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2440,7 +2468,7 @@ class MainActivity : Activity() {
             // tinted per theme. No offset copies, no background.
             val portrait = ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.developer_portrait)
-                setColorFilter(if (pal.dark) 0xFF8FF2FF.toInt() else Brand.DEEP_NAVY)
+                setColorFilter(if (pal.dark) Brand.CYAN else Brand.BLUE)
                 layoutParams = LinearLayout.LayoutParams(dp(184), dp(184)).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                 }
