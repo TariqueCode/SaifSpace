@@ -363,6 +363,19 @@ class MainActivity : Activity() {
         val request: () -> Unit
     )
 
+
+    private fun openSafely(intent: Intent) {
+        try { startActivity(intent); return } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
+        try {
+            startActivity(Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")))
+            return
+        } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
+        try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        catch (_: Exception) { toast("Open system Settings for SaifSpace") }
+    }
+
     private fun permItems(): List<PermItem> = listOf(
         PermItem(R.drawable.ic_folder, "Storage access",
             "Creates the SaifSpace folder and lets clones use files",
@@ -405,7 +418,7 @@ class MainActivity : Activity() {
                             startActivity(Intent(
                                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 Uri.parse("package:$packageName")))
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
                     }
                 }
             }),
@@ -418,7 +431,7 @@ class MainActivity : Activity() {
                     startActivity(Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")))
-                } catch (_: Exception) {}
+                } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
             }),
         PermItem(R.drawable.ic_download, "Install unknown apps",
             "Install APK files inside a space",
@@ -429,7 +442,7 @@ class MainActivity : Activity() {
                     startActivity(Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:$packageName")))
-                } catch (_: Exception) {}
+                } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
             }),
         PermItem(R.drawable.ic_battery, "Battery optimisation off",
             "Keeps clone notifications reliable",
@@ -445,7 +458,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     try {
                         startActivity(Intent(Settings.ACTION_SETTINGS))
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
                 }
             })
     )
@@ -627,8 +640,11 @@ class MainActivity : Activity() {
         }
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
-            val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
-            val cardHead = row()
+            val card = column(10).apply {
+                background = rounded(pal.surface, 18, pal.divider)
+                setPadding(dp(16), dp(4), dp(8), dp(14))
+            }
+            val cardHead = row().apply { gravity = Gravity.CENTER_VERTICAL }
             cardHead.addView(text(
                 "${spaceName(space)} · ${list.size} apps",
                 15f, pal.text, true
@@ -646,7 +662,7 @@ class MainActivity : Activity() {
                 showHome()
             }
             card.addView(cardHead)
-            card.addView(spacer(8))
+            card.addView(spacer(2))
             if (expanded) {
                 card.addView(cloneGrid(list, space))
             } else {
@@ -944,7 +960,7 @@ class MainActivity : Activity() {
                 "Live clone data stays inside the app for security and speed;\n" +
                 "use Export data to SaifSpace folder on any clone to copy it here.\n")
             for (rec in Store.clones(this)) externalSpaceDir(rec).mkdirs()
-        } catch (_: Exception) {}
+        } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
     }
 
     private fun exportCloneData(rec: CloneRec) {
@@ -961,7 +977,7 @@ class MainActivity : Activity() {
                 val rel = f.absolutePath.removePrefix(src.absolutePath)
                 val out = java.io.File(dst, rel)
                 if (f.isDirectory) out.mkdirs()
-                else try { f.copyTo(out, overwrite = true) } catch (_: Exception) {}
+                else try { f.copyTo(out, overwrite = true) } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
             }
             runOnUiThread {
                 toast("Exported to SaifSpace/data/${spaceName(rec.userId)}/${rec.pkg}")
@@ -1942,7 +1958,7 @@ class MainActivity : Activity() {
                         "SaifSpace — every premium feature free, no ads. " +
                             "https://github.com/TariqueCode/SaifSpace/releases")
                 }, "Share SaifSpace"))
-        } catch (_: Exception) {}
+        } catch (_: Exception) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
     }
 
     private fun stopAllClones() {
