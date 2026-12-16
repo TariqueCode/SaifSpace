@@ -2513,6 +2513,25 @@ class MainActivity : Activity() {
         })
         root.addView(head)
         root.addView(spacer(12))
+        root.addView(button("Capture diagnostics log", true) {
+            busy("Capturing") {
+                val out = try {
+                    val proc = Runtime.getRuntime().exec(
+                        arrayOf("logcat", "-d", "-t", "800"))
+                    proc.inputStream.bufferedReader().readText()
+                } catch (e: Exception) { "logcat failed: ${e.message}" }
+                runOnUiThread {
+                    try {
+                        startActivity(Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, out.takeLast(30000))
+                            }, "Share diagnostics"))
+                    } catch (_: Exception) { toast("Could not share") }
+                }
+            }
+        })
+        root.addView(spacer(12))
         val card = column(14).apply { background = rounded(pal.surface, 18, pal.divider) }
         if (content.isBlank()) {
             card.addView(text(
