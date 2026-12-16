@@ -548,6 +548,17 @@ class MainActivity : Activity() {
                 showPermissionGate()
             }
         })
+        root.addView(spacer(6))
+        root.addView(text("Skip for now", 14f, pal.accent, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener {
+                getSharedPreferences("saifspace", MODE_PRIVATE)
+                    .edit().putBoolean("perm_skipped", true).apply()
+                onPermissionScreen = false
+                showHome()
+            }
+        })
         scroll.addView(root)
         setContentView(scroll)
     }
@@ -556,7 +567,11 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         currentScreen = "home"
-        if (!essentialPermissionsGranted()) { showPermissionGate(); return }
+        if (!essentialPermissionsGranted() &&
+            !getSharedPreferences("saifspace", MODE_PRIVATE)
+                .getBoolean("perm_skipped", false)) {
+            showPermissionGate(); return
+        }
         onPermissionScreen = false
         pal = Prefs.palette(this)
         val spaces = Store.spaces(this)
@@ -1801,6 +1816,12 @@ class MainActivity : Activity() {
     // Detect a real Google-services dependency from the app's own
     // manifest metadata/components. Nothing is installed on a guess.
     private fun needsGms(pkg: String): Boolean {
+        // These run best without Google companions inside the space;
+        // companions were breaking their launch on device.
+        if (pkg in setOf(
+                "org.telegram.messenger", "com.whatsapp", "com.whatsapp.w4b",
+                "com.facebook.katana", "com.facebook.orca",
+                "com.instagram.android")) return false
         return try {
             val flags = android.content.pm.PackageManager.GET_META_DATA or
                 android.content.pm.PackageManager.GET_SERVICES or
