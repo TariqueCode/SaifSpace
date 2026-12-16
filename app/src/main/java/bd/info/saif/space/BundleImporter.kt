@@ -170,6 +170,7 @@ object BundleImporter {
         }
         val label = try {
             val ai = baseInfo.applicationInfo
+                ?: throw IllegalStateException("No application info")
             ai.sourceDir = base.absolutePath
             ai.publicSourceDir = base.absolutePath
             pm.getApplicationLabel(ai).toString()

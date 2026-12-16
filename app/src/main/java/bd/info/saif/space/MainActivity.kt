@@ -285,9 +285,9 @@ class MainActivity : Activity() {
                 busy("Creating space…") {
                     Engine.waitReady(8000)
                     Engine.createSpace(next)
-                    val s = Store.spaces(this)
+                    val s = Store.spaces(this@MainActivity)
                     s.add(next)
-                    Store.saveSpaces(this, s)
+                    Store.saveSpaces(this@MainActivity, s)
                     currentSpace = next
                     null
                 }
