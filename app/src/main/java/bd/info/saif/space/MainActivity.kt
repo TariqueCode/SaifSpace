@@ -88,6 +88,15 @@ class MainActivity : Activity() {
         if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (onPermissionScreen) showPermissionGate()
+        else if (currentScreen == "permissions") showPermissions()
+    }
+
     override fun onResume() {
         super.onResume()
         if (onPermissionScreen) {
@@ -379,8 +388,26 @@ class MainActivity : Activity() {
                     android.content.pm.PackageManager.PERMISSION_GRANTED
             },
             {
-                if (Build.VERSION.SDK_INT >= 33) requestPermissions(
-                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                val asked = getSharedPreferences("saifspace", MODE_PRIVATE)
+                    .getBoolean("notif_asked", false)
+                if (Build.VERSION.SDK_INT >= 33 && !asked) {
+                    getSharedPreferences("saifspace", MODE_PRIVATE)
+                        .edit().putBoolean("notif_asked", true).apply()
+                    requestPermissions(
+                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                } else {
+                    try {
+                        startActivity(Intent(
+                            Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName")))
+                        } catch (_: Exception) {}
+                    }
+                }
             }),
         PermItem(R.drawable.ic_layers, "Display over other apps",
             "Clones open smoothly above other apps",
@@ -2456,8 +2483,7 @@ class MainActivity : Activity() {
             else "Optimised") {
             try {
                 startActivity(Intent(
-                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:$packageName")))
+                    Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             } catch (_: Exception) { appSettings() }
         }
         scroll.addView(root)
