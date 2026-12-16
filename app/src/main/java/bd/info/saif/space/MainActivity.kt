@@ -68,6 +68,12 @@ class MainActivity : Activity() {
             unlocked = true
             showHome()
         }
+        SaifSpaceApp.engineError?.let { err ->
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Engine failed to start")
+                .setMessage(err + "\n\nDetails saved in Settings > Crash logs.")
+                .setPositiveButton("OK", null).show()
+        }
         Engine.onReady { runOnUiThread { if (unlocked) showHome() } }
         if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
     }

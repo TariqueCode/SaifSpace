@@ -8,33 +8,50 @@ import java.io.File
 
 class SaifSpaceApp : Application() {
 
+    companion object {
+        @Volatile var engineError: String? = null
+    }
+
+    private fun logCrash(tag: String, error: Throwable) {
+        try {
+            val stamp = java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US
+            ).format(java.util.Date())
+            File(filesDir, "crash.log").appendText(
+                "\n=== $stamp · $tag ===\n" + android.util.Log.getStackTraceString(error) + "\n"
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        BlackBoxCore.get().closeCodeInit()
-        BlackBoxCore.get().doAttachBaseContext(base, object : ClientConfiguration() {
-            override fun getHostPackageName(): String = "bd.info.saif.space"
-            override fun requestInstallPackage(file: File, userId: Int): Boolean = false
-        })
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            logCrash(thread.name, error)
+            previous?.uncaughtException(thread, error)
+        }
+        try {
+            BlackBoxCore.get().closeCodeInit()
+            BlackBoxCore.get().doAttachBaseContext(base, object : ClientConfiguration() {
+                override fun getHostPackageName(): String = "bd.info.saif.space"
+                override fun requestInstallPackage(file: File, userId: Int): Boolean = false
+            })
+        } catch (e: Throwable) {
+            engineError = e.toString()
+            logCrash("engine-attach", e)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
-        // Local crash log only: stored on device, never auto-uploaded.
-        // The user can view, share or clear it in Settings > Crash logs.
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        if (engineError == null) {
             try {
-                val stamp = java.text.SimpleDateFormat(
-                    "yyyy-MM-dd HH:mm:ss", java.util.Locale.US
-                ).format(java.util.Date())
-                File(filesDir, "crash.log").appendText(
-                    "\n=== $stamp · ${thread.name} ===\n" +
-                        android.util.Log.getStackTraceString(error) + "\n"
-                )
-            } catch (_: Exception) {
+                BlackBoxCore.get().doCreate()
+            } catch (e: Throwable) {
+                engineError = e.toString()
+                logCrash("engine-create", e)
             }
-            previous?.uncaughtException(thread, error)
         }
-        BlackBoxCore.get().doCreate()
     }
 }
