@@ -139,6 +139,37 @@ class MainActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
+
+    // Compact menu anchored to the tapped ⋮, opening beside it inside the
+    // card — never a big centred dialog. Same themed surface everywhere.
+    private fun popupMenu(anchor: View, items: List<String>, onPick: (Int) -> Unit) {
+        val popup = android.widget.ListPopupWindow(this)
+        popup.anchorView = anchor
+        popup.width = dp(248)
+        popup.isModal = true
+        popup.setBackgroundDrawable(
+            getDrawable(
+                if (pal.dark) R.drawable.dialog_bg_dark else R.drawable.dialog_bg_light
+            )
+        )
+        popup.setAdapter(object : android.widget.ArrayAdapter<String>(
+            this, android.R.layout.simple_list_item_1, items
+        ) {
+            override fun getView(pos: Int, convert: View?, parent: ViewGroup): View {
+                val v = super.getView(pos, convert, parent) as TextView
+                v.setTextColor(pal.text)
+                v.textSize = 14f
+                v.setPadding(dp(16), dp(11), dp(16), dp(11))
+                return v
+            }
+        })
+        popup.setOnItemClickListener { _, _, pos, _ ->
+            popup.dismiss()
+            onPick(pos)
+        }
+        popup.show()
+    }
+
     private fun dialogTheme(): Int =
         if (pal.dark) R.style.Theme_SaifSpace_Dialog_Dark else R.style.Theme_SaifSpace_Dialog_Light
 
@@ -261,14 +292,14 @@ class MainActivity : Activity() {
         head.addView(text("⋮", 26f, pal.accent, true).apply {
             setPadding(dp(12), 0, dp(4), 0)
             contentDescription = "More options"
-            setOnClickListener { homeOverflow() }
+            setOnClickListener { homeOverflow(it) }
         })
         root.addView(head)
         root.addView(text(
             "Every premium feature free · No ads",
             13f, pal.textMuted
         ))
-        root.addView(spacer(14))
+        root.addView(spacer(8))
 
         // Space selector chips
         val chips = row()
@@ -290,7 +321,7 @@ class MainActivity : Activity() {
                     showHome()
                 }
                 setOnLongClickListener {
-                    spaceCardMenu(space)
+                    spaceCardMenu(space, it)
                     true
                 }
             })
@@ -312,10 +343,10 @@ class MainActivity : Activity() {
             }
         })
         root.addView(chips)
-        root.addView(spacer(16))
+        root.addView(spacer(10))
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
-            val card = column(14).apply { background = rounded(pal.surface, 22) }
+            val card = column(10).apply { background = rounded(pal.surface, 18) }
             val cardHead = row()
             cardHead.addView(text("${space + 1}", 13f, android.graphics.Color.WHITE, true).apply {
                 background = gradientBg()
@@ -334,7 +365,7 @@ class MainActivity : Activity() {
             cardHead.addView(text("⋮", 24f, pal.accent, true).apply {
                 setPadding(dp(12), 0, dp(2), 0)
                 contentDescription = "Space options"
-                setOnClickListener { spaceCardMenu(space) }
+                setOnClickListener { spaceCardMenu(space, it) }
             })
             card.addView(cardHead)
             card.addView(spacer(12))
@@ -346,7 +377,7 @@ class MainActivity : Activity() {
                 if (clones.isEmpty()) {
                     root.addView(spaceCard(currentSpace, emptyList()))
                 } else {
-                    val card = column(14).apply { background = rounded(pal.surface, 22) }
+                    val card = column(10).apply { background = rounded(pal.surface, 18) }
                     card.addView(text("All clones", 15f, pal.text, true))
                     card.addView(spacer(12))
                     card.addView(cloneGrid(clones.sortedBy { it.displayLabel.lowercase() }))
@@ -359,7 +390,7 @@ class MainActivity : Activity() {
                 } else {
                     for ((label, list) in clones.groupBy { it.displayLabel }
                         .toSortedMap(compareBy { it.lowercase() })) {
-                        val card = column(14).apply { background = rounded(pal.surface, 22) }
+                        val card = column(10).apply { background = rounded(pal.surface, 18) }
                         card.addView(text(label, 15f, pal.text, true))
                         card.addView(spacer(12))
                         card.addView(cloneGrid(list.sortedBy { it.userId }))
@@ -433,7 +464,7 @@ class MainActivity : Activity() {
                 }
             }
             cell.setOnLongClickListener {
-                cloneOptions(rec)
+                cloneOptions(rec, cell)
                 true
             }
             grid.addView(cell)
@@ -463,7 +494,7 @@ class MainActivity : Activity() {
         return grid
     }
 
-    private fun cloneOptions(rec: CloneRec) {
+    private fun cloneOptions(rec: CloneRec, anchor: View) {
         val items = arrayOf(
             "Rename clone",
             "Clone info",
@@ -685,32 +716,28 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun spaceCardMenu(space: Int) {
+    private fun spaceCardMenu(space: Int, anchor: View) {
         val count = Store.clones(this).count { it.userId == space }
         val items = mutableListOf(
-            "Install app in ${spaceName(space)}",
-            "Space name / note",
-            "Uninstall all apps in this space"
+            "＋  Install app in ${spaceName(space)}",
+            "✎  Space name / note",
+            "⌫  Uninstall all apps in this space"
         )
         if (Store.spaces(this).size > 1) {
-            items.add("Delete this space")
+            items.add("✕  Delete this space")
         }
-        AlertDialog.Builder(this, dialogTheme())
-            .setTitle("${spaceName(space)} · " +
-                "$count apps")
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> {
-                        currentSpace = space
-                        pickerCustomSpace = space
-                        showPicker()
-                    }
-                    1 -> editSpaceNote(space)
-                    2 -> confirmUninstallAllInSpace(space)
-                    3 -> confirmDeleteSpace(space)
+        popupMenu(anchor, items) { which ->
+            when (which) {
+                0 -> {
+                    currentSpace = space
+                    pickerCustomSpace = space
+                    showPicker()
                 }
+                1 -> editSpaceNote(space)
+                2 -> confirmUninstallAllInSpace(space)
+                3 -> confirmDeleteSpace(space)
             }
-            .show()
+        }
     }
 
     private fun editSpaceNote(space: Int) {
@@ -805,7 +832,7 @@ class MainActivity : Activity() {
         spaceLine.addView(text("⋮", 24f, pal.accent, true).apply {
             setPadding(dp(12), 0, dp(4), 0)
             contentDescription = "More options"
-            setOnClickListener { pickerOverflow() }
+            setOnClickListener { pickerOverflow(it) }
         })
         root.addView(spaceLine)
         if (pickerMulti) {
@@ -993,26 +1020,23 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun pickerOverflow() {
-        val items = arrayOf(
-            if (pickerMulti) "Select: on"
-            else "Select multiple",
-            "Space",
-            "Import from file"
+    private fun pickerOverflow(anchor: View) {
+        val items = listOf(
+            if (pickerMulti) "☑  Select: on" else "☑  Select multiple",
+            "▦  Space",
+            "⤓  Import from file"
         )
-        AlertDialog.Builder(this, dialogTheme())
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        pickerMulti = !pickerMulti
-                        if (!pickerMulti) pickerSelected.clear()
-                        showPicker()
-                    }
-                    1 -> choosePickerSpace()
-                    2 -> pickFile()
+        popupMenu(anchor, items) { which ->
+            when (which) {
+                0 -> {
+                    pickerMulti = !pickerMulti
+                    if (!pickerMulti) pickerSelected.clear()
+                    showPicker()
                 }
+                1 -> choosePickerSpace()
+                2 -> pickFile()
             }
-            .show()
+        }
     }
 
     private fun cloneSelected() {
@@ -1040,7 +1064,7 @@ class MainActivity : Activity() {
                     Store.save(this, all)
                 } else failed++
             }
-            ensureGms(target)
+            pkgs.forEach { ensureGms(target, it) }
             pickerSelected.clear()
             pickerMulti = false
             if (failed > 0) "$failed clone(s) failed"
@@ -1049,10 +1073,36 @@ class MainActivity : Activity() {
     }
 
 
-    // Like Dual Space: Google services companions are installed into the
-    // space automatically with the first clone and shown in the space card.
-    private fun ensureGms(target: Int) {
+    // Detect a real Google-services dependency from the app's own
+    // manifest metadata/components. Nothing is installed on a guess.
+    private fun needsGms(pkg: String): Boolean {
+        return try {
+            val flags = android.content.pm.PackageManager.GET_META_DATA or
+                android.content.pm.PackageManager.GET_SERVICES or
+                android.content.pm.PackageManager.GET_RECEIVERS or
+                android.content.pm.PackageManager.GET_PROVIDERS
+            val info = packageManager.getPackageInfo(pkg, flags)
+            val meta = info.applicationInfo?.metaData
+            if (meta != null && (meta.containsKey("com.google.android.gms.version") ||
+                    meta.keySet().any { it.contains("firebase") || it.contains("gms") })
+            ) return true
+            val names = mutableListOf<String>()
+            info.services?.forEach { names.add(it.name) }
+            info.receivers?.forEach { names.add(it.name) }
+            info.providers?.forEach { names.add(it.name + " " + (it.authority ?: "")) }
+            names.any {
+                it.contains("com.google.android.gms") ||
+                    it.contains("com.google.firebase") ||
+                    it.contains("firebase")
+            }
+        } catch (_: Exception) { false }
+    }
+
+    // Google services companions are installed into the space only for
+    // apps detected to need them, and shown in the space card.
+    private fun ensureGms(target: Int, forPkg: String? = null) {
         if (!Prefs.autoGms(this)) return
+        if (forPkg != null && !needsGms(forPkg)) return
         try {
             if (!Engine.gmsInstalled(target)) Engine.installGms(target)
         } catch (_: Exception) { return }
@@ -1093,7 +1143,7 @@ class MainActivity : Activity() {
                 )
             )
             Store.save(this, all)
-            ensureGms(target)
+            ensureGms(target, app.pkg)
             null
         }
     }
@@ -1231,21 +1281,20 @@ class MainActivity : Activity() {
 
     // ---------- home overflow / manage / notifications ----------
 
-    private fun homeOverflow() {
+    private fun homeOverflow(anchor: View) {
         // Only actions a clone user actually reaches for. Files, Share,
         // Settings (already the gear) and Restart engine (same as stop
         // all) were removed in the 2026-12-16 curation pass.
-        val items = arrayOf(
-            "Manage apps",
-            "Notifications",
-            "Group by",
-            "Apps per row",
-            if (Prefs.showHidden(this)) "Hide hidden apps"
-            else "Show hidden apps",
-            "Stop all clones"
+        val items = listOf(
+            "▦  Manage apps",
+            "♪  Notifications",
+            "☰  Group by",
+            "⊞  Apps per row",
+            if (Prefs.showHidden(this)) "◐  Hide hidden apps"
+            else "◐  Show hidden apps",
+            "■  Stop all clones"
         )
-        AlertDialog.Builder(this, dialogTheme())
-            .setItems(items) { _, which ->
+        popupMenu(anchor, items) { which ->
                 when (which) {
                     0 -> showManageApps()
                     1 -> showNotifications()
@@ -1257,8 +1306,7 @@ class MainActivity : Activity() {
                     }
                     5 -> stopAllClones()
                 }
-            }
-            .show()
+        }
     }
 
     private fun stopAllClones() {
