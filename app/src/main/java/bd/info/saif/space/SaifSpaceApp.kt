@@ -45,7 +45,12 @@ class SaifSpaceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (engineError == null) {
+        if (engineError != null) return
+        val proc = try {
+            if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
+            else packageName
+        } catch (_: Throwable) { packageName }
+        val init = Runnable {
             try {
                 BlackBoxCore.get().doCreate()
             } catch (e: Throwable) {
@@ -53,5 +58,8 @@ class SaifSpaceApp : Application() {
                 logCrash("engine-create", e)
             }
         }
+        // Main (UI) process: never block the splash screen on engine startup.
+        // Clone/server processes keep synchronous init, as the engine expects.
+        if (proc == packageName) Thread(init, "engine-init").start() else init.run()
     }
 }
