@@ -111,19 +111,22 @@ public class BlackReflectionProcessor extends AbstractProcessor {
             doInterfaceProcess(element, true, false);
         }
 
+        mMessager.printMessage(javax.tools.Diagnostic.Kind.WARNING,
+                "BlackReflectionProcessor: proxies=" + mBlackReflectionProxies.size()
+                        + " interfaces=" + mBlackReflectionInterfaceProxies.size());
         for (BlackReflectionInterfaceProxy value : mBlackReflectionInterfaceProxies.values()) {
             try {
                 value.setRealMap(mRealMaps);
                 value.generateInterfaceCode().writeTo(mFiler);
             } catch (IOException e) {
-                e.printStackTrace();
+                throw new RuntimeException("BlackReflection generation failed", e);
             }
         }
         for (BlackReflectionProxy value : mBlackReflectionProxies.values()) {
             try {
                 value.generateJavaCode().writeTo(mFiler);
             } catch (IOException e) {
-                e.printStackTrace();
+                throw new RuntimeException("BlackReflection generation failed", e);
             }
         }
         return true;
