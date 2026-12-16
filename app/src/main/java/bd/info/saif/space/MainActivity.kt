@@ -1427,69 +1427,71 @@ class MainActivity : Activity() {
 
     private fun showPicker() {
         pal = Prefs.palette(this)
-        val root = column()
-        root.addView(header(
-            "Install App"
-        ) { showHome() })
-        val spaceLine = row()
-        spaceLine.addView(text(
-            if (pickerCustomSpace == null)
-                "Space · ${spaceName(currentSpace)} · Auto"
-            else "Space · ${spaceName(pickerTarget())}",
-            13f, pal.accent, true
+        val root = column(14)
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(icon(R.drawable.ic_back, "Back") { showHome() })
+        head.addView(text("Install App", 20f, pal.text, true).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(text(
+            if (pickerCustomSpace == null) "${spaceName(currentSpace)} · Auto"
+            else spaceName(pickerTarget()),
+            12f, pal.accent, true
         ).apply {
-            setPadding(0, dp(4), dp(12), dp(4))
+            background = rounded(pal.surfaceAlt, 20)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener { choosePickerSpace() }
         })
-        spaceLine.addView(icon(R.drawable.ic_more, "More options") {
+        head.addView(icon(R.drawable.ic_more, "More options") {
             pickerOverflow(it)
         })
-        root.addView(spaceLine)
+        root.addView(head)
         if (pickerMulti) {
             root.addView(spacer(8))
             root.addView(button(
                 "Clone selected (${pickerSelected.size})", true
             ) { cloneSelected() })
         }
-        root.addView(spacer(12))
-        val actions = row()
-        actions.addView(button(
-            "Install from file", true
-        ) { pickFile() }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        root.addView(actions)
-        root.addView(spacer(12))
+        root.addView(spacer(10))
+        val searchRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
             setTextColor(pal.text)
             setHintTextColor(pal.textMuted)
             hint = "Search apps"
             setText(pickerQuery)
-            setTextColor(pal.text)
-            setHintTextColor(pal.textMuted)
-            background = rounded(pal.surface)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(pal.surface, 14, pal.divider)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnEditorActionListener { _, _, _ ->
                 pickerQuery = text.toString()
                 showPicker()
                 true
             }
         }
-        root.addView(search)
-        root.addView(spacer(12))
+        searchRow.addView(search)
+        searchRow.addView(icon(R.drawable.ic_folder, "Install from file") {
+            pickFile()
+        }.apply {
+            background = gradientBg()
+            val lp = LinearLayout.LayoutParams(dp(46), dp(46))
+            lp.marginStart = dp(10)
+            layoutParams = lp
+            setColorFilter(android.graphics.Color.WHITE)
+        })
+        root.addView(searchRow)
+        root.addView(spacer(10))
         val tabs = row()
-        for ((label, system) in listOf(
-            "User" to false,
-            "System" to true
-        )) {
+        for ((label, system) in listOf("User" to false, "System" to true)) {
             val selected = pickerTabSystem == system
-            tabs.addView(text(label, 15f,
+            tabs.addView(text(label, 13f,
                 if (selected) android.graphics.Color.WHITE else pal.text, true).apply {
-                background = if (selected) gradientBg() else rounded(pal.surfaceAlt)
-                setPadding(dp(16), dp(9), dp(16), dp(9))
+                background = if (selected) gradientBg() else rounded(pal.surfaceAlt, 20)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
                 val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
                 lp.marginEnd = dp(8)
                 layoutParams = lp
                 setOnClickListener {
@@ -1500,7 +1502,7 @@ class MainActivity : Activity() {
             })
         }
         root.addView(tabs)
-        root.addView(spacer(8))
+        root.addView(spacer(6))
 
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
