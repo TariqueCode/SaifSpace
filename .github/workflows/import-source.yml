@@ -1,0 +1,24 @@
+name: Import source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack source zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.1.0-source --pattern saifspace-source.zip
+          unzip -o saifspace-source.zip
+          rm saifspace-source.zip
+      - name: Commit source
+        run: |
+          git config user.name "Saif Al-Islam Tarique"
+          git config user.email "tariquecode@gmail.com"
+          git add -A
+          git commit -m "SaifSpace: full source, stripped engine, English-only UI" || echo "nothing to commit"
+          git push
