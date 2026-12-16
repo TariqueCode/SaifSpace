@@ -176,6 +176,31 @@ class MainActivity : Activity() {
         popup.show()
     }
 
+
+    private fun dialogInput(hintText: String, initial: String = ""): EditText =
+        EditText(this).apply {
+            hint = hintText
+            setText(initial)
+            setSelection(text.length)
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            background = rounded(pal.surfaceAlt, 14)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(dp(20), dp(8), dp(20), dp(4))
+            layoutParams = lp
+        }
+
+    private fun dialogWrap(view: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            addView(view)
+        }
+
     private fun dialogTheme(): Int =
         if (pal.dark) R.style.Theme_SaifSpace_Dialog_Dark else R.style.Theme_SaifSpace_Dialog_Light
 
@@ -222,6 +247,11 @@ class MainActivity : Activity() {
         })
         root.addView(spacer(16))
         val input = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(pal.surfaceAlt, 14)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             gravity = Gravity.CENTER
             setTextColor(pal.text)
@@ -265,12 +295,17 @@ class MainActivity : Activity() {
             return
         }
         val input = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(pal.surfaceAlt, 14)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "PIN"
         }
         AlertDialog.Builder(this, dialogTheme())
             .setTitle(title)
-            .setView(input)
+            .setView(dialogWrap(input))
             .setPositiveButton("OK") { _, _ ->
                 if (hashPin(input.text.toString()) == Prefs.pinHash(this)) onOk()
                 else toast("Wrong PIN")
@@ -735,6 +770,11 @@ class MainActivity : Activity() {
 
     private fun renameClone(rec: CloneRec, after: () -> Unit = { showHome() }) {
         val input = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(pal.surfaceAlt, 14)
             setText(rec.customLabel ?: rec.label)
             setSelection(text.length)
             hint = rec.label
@@ -742,7 +782,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this, dialogTheme())
             .setTitle("Rename clone")
             .setMessage("Shown in the grid, manage list and shortcut. Empty restores \"${rec.label}\".")
-            .setView(input)
+            .setView(dialogWrap(input))
             .setPositiveButton("Save") { _, _ ->
                 val name = input.text.toString().trim()
                 updateRec(rec) {
@@ -932,6 +972,11 @@ class MainActivity : Activity() {
 
     private fun editSpaceNote(space: Int) {
         val input = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
+            textSize = 16f
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(pal.surfaceAlt, 14)
             setText(Prefs.spaceNote(this@MainActivity, space) ?: "")
             setSelection(text.length)
             hint = "e.g. Work, Personal, Shop"
@@ -939,8 +984,8 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this, dialogTheme())
             .setTitle("Rename space")
-            .setMessage("Shown on the space card, chip and install screen. Empty restores \"Space ${space + 1}\".")
-            .setView(input)
+            .setMessage("Shown on the space card and install screen. Empty restores \"Space ${space + 1}\".")
+            .setView(dialogWrap(input))
             .setPositiveButton("Save") { _, _ ->
                 Prefs.setSpaceNote(this, space, input.text.toString())
                 showHome()
@@ -1041,6 +1086,8 @@ class MainActivity : Activity() {
         root.addView(actions)
         root.addView(spacer(12))
         val search = EditText(this).apply {
+            setTextColor(pal.text)
+            setHintTextColor(pal.textMuted)
             hint = "Search apps"
             setText(pickerQuery)
             setTextColor(pal.text)
