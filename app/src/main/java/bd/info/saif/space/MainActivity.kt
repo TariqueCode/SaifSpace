@@ -74,20 +74,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pal = Prefs.palette(this)
-        try {
-            if (Prefs.pinHash(this) != null) showLock() else {
-                unlocked = true
-                showHome()
-            }
-        } catch (e: Throwable) {
-            val tv = TextView(this).apply {
-                text = "SaifSpace could not start:\n\n" +
-                    android.util.Log.getStackTraceString(e)
-                setTextColor(pal.text)
-                setBackgroundColor(pal.bg)
-                setPadding(dp(20), dp(20), dp(20), dp(20))
-            }
-            setContentView(ScrollView(this).apply { addView(tv) })
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        if (Prefs.pinHash(this) != null) showLock() else {
+            unlocked = true
+            showHome()
         }
         SaifSpaceApp.engineError?.let { err ->
             android.app.AlertDialog.Builder(this, dialogTheme())
@@ -95,7 +87,7 @@ class MainActivity : Activity() {
                 .setMessage(err + "\n\nDetails saved in Settings > Crash logs.")
                 .setPositiveButton("OK", null).show()
         }
-        Engine.onReady { runOnUiThread { if (unlocked && currentScreen == "home") showHome() } }
+        Engine.onReady { runOnUiThread { if (unlocked) showHome() } }
         if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
     }
 
@@ -2525,12 +2517,9 @@ class MainActivity : Activity() {
         root.addView(spacer(12))
         root.addView(button("Capture diagnostics log", true) {
             busy("Capturing") {
-                val diag = java.io.File(filesDir, "diagnostics.log")
-                val out = if (diag.exists() && diag.length() > 0)
-                    diag.readText().takeLast(60000)
-                else try {
+                val out = try {
                     val proc = Runtime.getRuntime().exec(
-                        arrayOf("logcat", "-d", "-t", "2000"))
+                        arrayOf("logcat", "-d", "-t", "800"))
                     proc.inputStream.bufferedReader().readText()
                 } catch (e: Exception) { "logcat failed: ${e.message}" }
                 runOnUiThread {
