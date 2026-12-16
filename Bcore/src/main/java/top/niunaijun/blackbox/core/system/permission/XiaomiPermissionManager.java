@@ -243,7 +243,7 @@ public class XiaomiPermissionManager {
             
             android.app.NotificationChannel mainChannel = new android.app.NotificationChannel(
                 "blackbox_main",
-                "BlackBox Core",
+                "SaifSpace",
                 NotificationManager.IMPORTANCE_HIGH
             );
             mainChannel.setDescription("Core BlackBox functionality notifications");
