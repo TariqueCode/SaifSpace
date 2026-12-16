@@ -338,14 +338,7 @@ class MainActivity : Activity() {
             })
             card.addView(cardHead)
             card.addView(spacer(12))
-            if (list.isEmpty()) {
-                card.addView(text(
-                    "No clones yet. Tap + to add an app or install from a file.",
-                    14f, pal.textMuted
-                ))
-            } else {
-                card.addView(cloneGrid(list))
-            }
+            card.addView(cloneGrid(list, space))
             return card
         }
         when (Prefs.groupBy(this)) {
@@ -401,7 +394,7 @@ class MainActivity : Activity() {
         setContentView(frame)
     }
 
-    private fun cloneGrid(list: List<CloneRec>): GridLayout {
+    private fun cloneGrid(list: List<CloneRec>, addSpace: Int? = null): GridLayout {
         val cols = Prefs.gridColumns(this)
         val grid = GridLayout(this).apply { columnCount = cols }
         val cellW = (resources.displayMetrics.widthPixels - dp(64)) / cols
@@ -442,6 +435,28 @@ class MainActivity : Activity() {
             cell.setOnLongClickListener {
                 cloneOptions(rec)
                 true
+            }
+            grid.addView(cell)
+        }
+        if (addSpace != null) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = GridLayout.LayoutParams().apply { width = cellW }
+            }
+            cell.addView(text("+", 34f, android.graphics.Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, Brand.GRADIENT
+                ).apply { shape = GradientDrawable.OVAL }
+                layoutParams = LinearLayout.LayoutParams(dp(62), dp(62))
+            })
+            cell.addView(text("Add", 12f, pal.text).apply { gravity = Gravity.CENTER })
+            cell.setOnClickListener {
+                currentSpace = addSpace
+                pickerCustomSpace = addSpace
+                showPicker()
             }
             grid.addView(cell)
         }
@@ -775,7 +790,7 @@ class MainActivity : Activity() {
         pal = Prefs.palette(this)
         val root = column()
         root.addView(header(
-            "Install Apps"
+            "Install App"
         ) { showHome() })
         val spaceLine = row()
         spaceLine.addView(text(
@@ -825,8 +840,8 @@ class MainActivity : Activity() {
         root.addView(spacer(12))
         val tabs = row()
         for ((label, system) in listOf(
-            "Installed Apps" to false,
-            "System Apps" to true
+            "User" to false,
+            "System" to true
         )) {
             val selected = pickerTabSystem == system
             tabs.addView(text(label, 15f,
@@ -878,16 +893,13 @@ class MainActivity : Activity() {
                     list.addView(appGrid(hot))
                     list.addView(spacer(8))
                 }
-                var lastLetter = ""
-                for (app in apps) {
-                    val letter = app.label.firstOrNull()?.uppercase() ?: "#"
-                    if (letter != lastLetter) {
-                        lastLetter = letter
-                        list.addView(text(letter, 13f, pal.accent, true).apply {
-                            setPadding(0, dp(10), 0, dp(4))
-                        })
-                    }
-                    list.addView(appRow(app))
+                for ((letter, group) in apps.groupBy {
+                    it.label.firstOrNull()?.uppercase() ?: "#"
+                }.toSortedMap()) {
+                    list.addView(text(letter, 13f, pal.accent, true).apply {
+                        setPadding(0, dp(10), 0, dp(4))
+                    })
+                    list.addView(appGrid(group))
                 }
                 if (apps.isEmpty()) {
                     list.addView(text("No apps found",
@@ -1028,14 +1040,40 @@ class MainActivity : Activity() {
                     Store.save(this, all)
                 } else failed++
             }
-            if (Prefs.autoGms(this) && !Engine.gmsInstalled(target)) {
-                Engine.installGms(target)
-            }
+            ensureGms(target)
             pickerSelected.clear()
             pickerMulti = false
             if (failed > 0) "$failed clone(s) failed"
             else null
         }
+    }
+
+
+    // Like Dual Space: Google services companions are installed into the
+    // space automatically with the first clone and shown in the space card.
+    private fun ensureGms(target: Int) {
+        if (!Prefs.autoGms(this)) return
+        try {
+            if (!Engine.gmsInstalled(target)) Engine.installGms(target)
+        } catch (_: Exception) { return }
+        val gmsPkgs = listOf(
+            "com.android.vending" to "Google Play",
+            "com.google.android.gms" to "Google Play services",
+            "com.google.android.gsf" to "Google Services Framework"
+        )
+        val all = Store.clones(this)
+        var changed = false
+        for ((pkg, fallback) in gmsPkgs) {
+            if (all.any { it.pkg == pkg && it.userId == target }) continue
+            val label = try {
+                packageManager.getApplicationLabel(
+                    packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) { fallback }
+            all.add(CloneRec(pkg = pkg, label = label, userId = target,
+                source = "gms", signature = null, matchesSystem = true))
+            changed = true
+        }
+        if (changed) Store.save(this, all)
     }
 
     private fun cloneApp(app: Engine.InstalledApp) {
@@ -1055,9 +1093,7 @@ class MainActivity : Activity() {
                 )
             )
             Store.save(this, all)
-            if (Prefs.autoGms(this) && !Engine.gmsInstalled(target)) {
-                Engine.installGms(target)
-            }
+            ensureGms(target)
             null
         }
     }

@@ -46,7 +46,7 @@ object Prefs {
     fun setGroupBy(c: Context, v: String) = sp(c).edit().putString("group_by", v).apply()
     fun showHidden(c: Context): Boolean = sp(c).getBoolean("show_hidden", false)
     fun setShowHidden(c: Context, v: Boolean) = sp(c).edit().putBoolean("show_hidden", v).apply()
-    fun autoGms(c: Context): Boolean = sp(c).getBoolean("auto_gms", false)
+    fun autoGms(c: Context): Boolean = sp(c).getBoolean("auto_gms", true)
     fun setAutoGms(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_gms", v).apply()
     fun notifMaster(c: Context, space: Int): Boolean =
         sp(c).getBoolean("notif_master_$space", true)
