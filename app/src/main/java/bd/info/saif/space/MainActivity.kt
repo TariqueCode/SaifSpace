@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private val exec = Executors.newSingleThreadExecutor()
     private lateinit var pal: Palette
     private var unlocked = false
+    private var onPermissionScreen = false
     private var currentSpace = 0
     private var expandedSpace: Int? = null
     private var pickerTabSystem = false
@@ -82,6 +83,11 @@ class MainActivity : Activity() {
         }
         Engine.onReady { runOnUiThread { if (unlocked) showHome() } }
         if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (onPermissionScreen) showPermissions()
     }
 
     // ---------- generic view helpers (instant state, zero animation) ----------
@@ -149,6 +155,7 @@ class MainActivity : Activity() {
         val popup = android.widget.ListPopupWindow(this)
         popup.anchorView = anchor
         popup.width = dp(216)
+        popup.horizontalOffset = -(dp(216) - anchor.width)
         popup.isModal = true
         popup.setBackgroundDrawable(
             getDrawable(
@@ -322,9 +329,171 @@ class MainActivity : Activity() {
             .show()
     }
 
+
+    // ---------- permission gate (essential ones block entry) ----------
+
+    private data class PermItem(
+        val icon: Int, val title: String, val desc: String,
+        val essential: Boolean, val granted: () -> Boolean,
+        val request: () -> Unit
+    )
+
+    private fun permItems(): List<PermItem> = listOf(
+        PermItem(R.drawable.ic_folder, "Storage access",
+            "Creates the SaifSpace folder and lets clones use files",
+            true,
+            { android.os.Environment.isExternalStorageManager() },
+            {
+                try {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }),
+        PermItem(R.drawable.ic_bell, "Notifications",
+            "Clone alerts reach you like the original app",
+            true,
+            {
+                if (Build.VERSION.SDK_INT < 33) true
+                else checkSelfPermission(
+                    android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            },
+            {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(
+                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+            }),
+        PermItem(R.drawable.ic_layers, "Display over other apps",
+            "Clones open smoothly above other apps",
+            true,
+            { Settings.canDrawOverlays(this) },
+            {
+                try {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            }),
+        PermItem(R.drawable.ic_download, "Install unknown apps",
+            "Install APK files inside a space",
+            false,
+            { packageManager.canRequestPackageInstalls() },
+            {
+                try {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            }),
+        PermItem(R.drawable.ic_battery, "Battery optimisation off",
+            "Keeps clone notifications reliable",
+            false,
+            {
+                val pm = getSystemService(android.os.PowerManager::class.java)
+                pm.isIgnoringBatteryOptimizations(packageName)
+            },
+            {
+                try {
+                    startActivity(Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            })
+    )
+
+    private fun essentialPermissionsGranted(): Boolean =
+        permItems().filter { it.essential }.all { it.granted() }
+
+    private fun showPermissions() {
+        onPermissionScreen = true
+        pal = Prefs.palette(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        val root = column(18)
+        root.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        })
+        root.addView(spacer(10))
+        root.addView(text("Permissions", 26f, pal.text, true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        root.addView(text(
+            "SaifSpace needs these to run clones properly. " +
+                "Required ones must be allowed to continue.",
+            13f, pal.textMuted).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        root.addView(spacer(18))
+        val items = permItems()
+        items.forEachIndexed { i, item ->
+            val granted = item.granted()
+            val card = row().apply {
+                background = rounded(pal.surface, 16, pal.divider)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                alpha = 0f
+                translationY = dp(14).toFloat()
+            }
+            card.addView(ImageView(this).apply {
+                setImageResource(item.icon)
+                setColorFilter(pal.accent)
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+            })
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), 0, dp(8), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            labels.addView(text(
+                item.title + if (item.essential) "  ·  Required" else "",
+                15f, pal.text, true))
+            labels.addView(text(item.desc, 12f, pal.textMuted))
+            card.addView(labels)
+            if (granted) {
+                card.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_check)
+                    setColorFilter(0xFF2ECC71.toInt())
+                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                    contentDescription = "Granted"
+                })
+            } else {
+                card.addView(text("Allow", 13f, pal.accent, true).apply {
+                    setPadding(dp(8), dp(6), dp(2), dp(6))
+                })
+                card.setOnClickListener { item.request() }
+            }
+            root.addView(card)
+            root.addView(spacer(10))
+            card.animate().alpha(1f).translationY(0f)
+                .setStartDelay(90L * i).setDuration(320).start()
+        }
+        val ready = essentialPermissionsGranted()
+        root.addView(spacer(8))
+        root.addView(button(
+            if (ready) "Continue" else "Allow required permissions to continue",
+            true
+        ) {
+            if (essentialPermissionsGranted()) {
+                onPermissionScreen = false
+                ensureExternalFolders()
+                showHome()
+            } else {
+                toast("Required permissions are still missing")
+                showPermissions()
+            }
+        })
+        scroll.addView(root)
+        setContentView(scroll)
+    }
+
     // ---------- home ----------
 
     private fun showHome() {
+        if (!essentialPermissionsGranted()) { showPermissions(); return }
+        onPermissionScreen = false
         pal = Prefs.palette(this)
         val spaces = Store.spaces(this)
         if (currentSpace !in spaces) currentSpace = spaces.first()
