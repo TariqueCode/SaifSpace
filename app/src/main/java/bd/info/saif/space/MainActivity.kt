@@ -2126,7 +2126,7 @@ class MainActivity : Activity() {
             val backTint = if (pal.dark) Brand.MAGENTA else Brand.VIOLET
             val frontTint = if (pal.dark) 0xFF8FF2FF.toInt() else Brand.DEEP_NAVY
             val shadow = ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.developer_vector)
+                setImageResource(R.drawable.developer_portrait)
                 setColorFilter(backTint)
                 alpha = if (pal.dark) 0.55f else 0.35f
                 layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
@@ -2136,7 +2136,7 @@ class MainActivity : Activity() {
                 }
             }
             val portrait = ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.developer_vector)
+                setImageResource(R.drawable.developer_portrait)
                 setColorFilter(frontTint)
                 layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
                     gravity = Gravity.CENTER
