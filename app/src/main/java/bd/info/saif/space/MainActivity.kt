@@ -1816,6 +1816,8 @@ class MainActivity : Activity() {
     // Detect a real Google-services dependency from the app's own
     // manifest metadata/components. Nothing is installed on a guess.
     private fun needsGms(pkg: String): Boolean {
+        // Saif: no related/companion apps ever — only the chosen app.
+        if (true) return false
         // These run best without Google companions inside the space;
         // companions were breaking their launch on device.
         if (pkg in setOf(
