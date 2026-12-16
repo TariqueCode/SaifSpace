@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var pal: Palette
     private var unlocked = false
     private var onPermissionScreen = false
+    private var currentScreen = "home"
     private var lastPermState = ""
     private var currentSpace = 0
     private var expandedSpace: Int? = null
@@ -92,6 +93,8 @@ class MainActivity : Activity() {
         if (onPermissionScreen) {
             val state = permItems().joinToString { if (it.granted()) "1" else "0" }
             if (state != lastPermState) showPermissionGate()
+        } else if (currentScreen == "permissions") {
+            showPermissions()
         }
     }
 
@@ -509,6 +512,7 @@ class MainActivity : Activity() {
     // ---------- home ----------
 
     private fun showHome() {
+        currentScreen = "home"
         if (!essentialPermissionsGranted()) { showPermissionGate(); return }
         onPermissionScreen = false
         pal = Prefs.palette(this)
@@ -2356,6 +2360,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPermissions() {
+        currentScreen = "permissions"
         pal = Prefs.palette(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column()
@@ -2364,13 +2369,10 @@ class MainActivity : Activity() {
         root.addView(spacer(12))
         fun permRow(name: String, why: String, status: String, open: () -> Unit) {
             val r = row().apply {
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = rounded(pal.surface, 14, pal.divider)
-                val lp = LinearLayout.LayoutParams(
+                setPadding(dp(6), dp(15), dp(6), dp(15))
+                layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT)
-                lp.bottomMargin = dp(8)
-                layoutParams = lp
                 setOnClickListener { open() }
             }
             val labels = LinearLayout(this).apply {
@@ -2381,8 +2383,18 @@ class MainActivity : Activity() {
             labels.addView(text(name, 15f, pal.text, true))
             labels.addView(text(why, 13f, pal.textMuted))
             r.addView(labels)
-            r.addView(text(status, 14f, pal.accent, true))
+            val ok = status == "Allowed" || status == "Unrestricted"
+            r.addView(text(status, 12f,
+                if (ok) 0xFF2ECC71.toInt() else pal.textMuted, true).apply {
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = rounded(pal.surfaceAlt, 20)
+            })
             root.addView(r)
+            root.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1)
+                setBackgroundColor(pal.divider)
+            })
         }
         fun allowed(b: Boolean) =
             if (b) "Allowed" else "Not allowed"
@@ -2456,12 +2468,10 @@ class MainActivity : Activity() {
 
     private fun settingRow(label: String, value: String, onClick: () -> Unit): LinearLayout {
         val r = row().apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(pal.surface, 14, pal.divider)
+            setPadding(dp(6), dp(15), dp(6), dp(15))
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            lp.bottomMargin = dp(8)
             layoutParams = lp
             setOnClickListener { onClick() }
         }
@@ -2484,6 +2494,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
+        currentScreen = "settings"
         pal = Prefs.palette(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column()
