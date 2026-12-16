@@ -74,28 +74,20 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pal = Prefs.palette(this)
-        try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
             if (Prefs.pinHash(this) != null) showLock() else {
                 unlocked = true
                 showHome()
             }
-        } catch (e: Throwable) {
-            val tv = TextView(this).apply {
-                text = "SaifSpace could not start:\n\n" +
-                    android.util.Log.getStackTraceString(e)
-                setTextColor(pal.text)
-                setBackgroundColor(pal.bg)
-                setPadding(dp(20), dp(20), dp(20), dp(20))
-            }
-            setContentView(ScrollView(this).apply { addView(tv) })
-        }
         SaifSpaceApp.engineError?.let { err ->
             android.app.AlertDialog.Builder(this, dialogTheme())
                 .setTitle("Engine failed to start")
                 .setMessage(err + "\n\nDetails saved in Settings > Crash logs.")
                 .setPositiveButton("OK", null).show()
         }
-        Engine.onReady { runOnUiThread { if (unlocked && currentScreen == "home") showHome() } }
+        Engine.onReady { runOnUiThread { if (unlocked) showHome() } }
         if (Prefs.keepAlive(this)) KeepAliveService.setEnabled(this, true)
     }
 
