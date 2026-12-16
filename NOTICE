@@ -1,0 +1,9 @@
+SaifSpace
+Copyright 2026 Saif Al-Islam Tarique
+
+This product includes software developed by the BlackBox project
+(Copyright 2022 BlackBox) and its forks, including NewBlackbox
+(ALEX5402) and split-APK support from MaxCloner, licensed under the
+Apache License, Version 2.0. Exact upstream commits and any
+modifications made for SaifSpace are recorded in the repository
+history and in docs/engine.md once the engine integration lands.
