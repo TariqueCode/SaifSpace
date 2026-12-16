@@ -42,9 +42,11 @@ jobs:
         env:
           KEYSTORE_B64_1: ${{ secrets.KEYSTORE_B64_1 }}
           KEYSTORE_B64_2: ${{ secrets.KEYSTORE_B64_2 }}
+          KEYSTORE_B64_3: ${{ secrets.KEYSTORE_B64_3 }}
+          KEYSTORE_B64_4: ${{ secrets.KEYSTORE_B64_4 }}
         run: |
-          if [ -n "$KEYSTORE_B64_1" ] && [ -n "$KEYSTORE_B64_2" ]; then
-            printf '%s%s' "$KEYSTORE_B64_1" "$KEYSTORE_B64_2" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_B64_1" ] && [ -n "$KEYSTORE_B64_4" ]; then
+            printf '%s%s%s%s' "$KEYSTORE_B64_1" "$KEYSTORE_B64_2" "$KEYSTORE_B64_3" "$KEYSTORE_B64_4" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "848957026f241d9be2f6e68c301e33f09f078d155e34e850a1c454d3ac2703f0  $RUNNER_TEMP/release.jks" | sha256sum -c -
             echo "OWNER SIGNING ACTIVE: keystore checksum verified"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
