@@ -640,34 +640,41 @@ class MainActivity : Activity() {
         }
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
-            val card = column(10).apply {
+            val card = row().apply {
                 background = rounded(pal.surface, 18, pal.divider)
-                setPadding(dp(16), dp(4), dp(8), dp(14))
+                setPadding(dp(16), dp(12), dp(4), dp(14))
+                gravity = Gravity.CENTER_VERTICAL
             }
-            val cardHead = row().apply { gravity = Gravity.CENTER_VERTICAL }
-            cardHead.addView(text(
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val expanded = expandedSpace == space
+            content.addView(text(
                 "${spaceName(space)} · ${list.size} apps",
                 15f, pal.text, true
             ).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    expandedSpace = if (expanded) null else space
+                    currentSpace = space
+                    showHome()
+                }
             })
-            cardHead.addView(icon(R.drawable.ic_more, "Space options") {
-                spaceCardMenu(space, it)
-            })
-            val expanded = expandedSpace == space
-            cardHead.setOnClickListener {
-                expandedSpace = if (expanded) null else space
-                currentSpace = space
-                showHome()
-            }
-            card.addView(cardHead)
-            card.addView(spacer(2))
+            content.addView(spacer(10))
             if (expanded) {
-                card.addView(cloneGrid(list, space))
+                content.addView(cloneGrid(list, space))
             } else {
-                card.addView(cloneStrip(list, space))
+                content.addView(cloneStrip(list, space))
             }
+            card.addView(content)
+            card.addView(icon(R.drawable.ic_more, "Space options") {
+                spaceCardMenu(space, it)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            })
             return card
         }
         when (Prefs.groupBy(this)) {
