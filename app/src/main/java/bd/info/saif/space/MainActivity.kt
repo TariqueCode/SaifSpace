@@ -77,10 +77,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
         }
-            if (Prefs.pinHash(this) != null) showLock() else {
-                unlocked = true
-                showHome()
-            }
+        if (Prefs.pinHash(this) != null) showLock() else {
+            unlocked = true
+            showHome()
+        }
         SaifSpaceApp.engineError?.let { err ->
             android.app.AlertDialog.Builder(this, dialogTheme())
                 .setTitle("Engine failed to start")
