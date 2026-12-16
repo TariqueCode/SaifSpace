@@ -330,9 +330,6 @@ class MainActivity : Activity() {
                 setOnClickListener { spaceCardMenu(space, it) }
             })
             val expanded = expandedSpace == space
-            cardHead.addView(text(if (expanded) "⌃" else "⌄", 20f, pal.accent, true).apply {
-                setPadding(dp(6), 0, dp(2), 0)
-            })
             cardHead.setOnClickListener {
                 expandedSpace = if (expanded) null else space
                 currentSpace = space
@@ -913,7 +910,7 @@ class MainActivity : Activity() {
         val count = Store.clones(this).count { it.userId == space }
         val items = mutableListOf(
             "＋  Install app in ${spaceName(space)}",
-            "✎  Space name / note",
+            "✎  Rename space",
             "⌫  Uninstall all apps in this space"
         )
         if (Store.spaces(this).size > 1) {
@@ -941,7 +938,7 @@ class MainActivity : Activity() {
             maxLines = 1
         }
         AlertDialog.Builder(this, dialogTheme())
-            .setTitle("Space name / note")
+            .setTitle("Rename space")
             .setMessage("Shown on the space card, chip and install screen. Empty restores \"Space ${space + 1}\".")
             .setView(input)
             .setPositiveButton("Save") { _, _ ->
@@ -2392,37 +2389,17 @@ class MainActivity : Activity() {
 
         section("Developer")
         card {
-            // Developer portrait: ONE vector, no background at all — only
-            // the line art, tinted per theme (Dark / Light / Device).
-            // A faint offset copy behind gives a duotone highlight.
-            val frame = FrameLayout(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(190), dp(190)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-            }
-            val backTint = if (pal.dark) Brand.MAGENTA else Brand.VIOLET
-            val frontTint = if (pal.dark) 0xFF8FF2FF.toInt() else Brand.DEEP_NAVY
-            val shadow = ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.developer_portrait)
-                setColorFilter(backTint)
-                alpha = if (pal.dark) 0.55f else 0.35f
-                layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
-                    gravity = Gravity.CENTER
-                    leftMargin = dp(5)
-                    topMargin = dp(3)
-                }
-            }
+            // Developer portrait: one clean line-art image, transparent,
+            // tinted per theme. No offset copies, no background.
             val portrait = ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.developer_portrait)
-                setColorFilter(frontTint)
-                layoutParams = FrameLayout.LayoutParams(dp(184), dp(184)).apply {
-                    gravity = Gravity.CENTER
+                setColorFilter(if (pal.dark) 0xFF8FF2FF.toInt() else Brand.DEEP_NAVY)
+                layoutParams = LinearLayout.LayoutParams(dp(184), dp(184)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
                 }
                 contentDescription = "Developer portrait"
             }
-            frame.addView(shadow)
-            frame.addView(portrait)
-            addView(frame)
+            addView(portrait)
             addView(spacer(10))
             addView(text("Saif Al-Islam", 20f, pal.text, true).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
