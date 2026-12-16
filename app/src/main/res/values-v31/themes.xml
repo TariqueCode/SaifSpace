@@ -7,7 +7,7 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowSplashScreenBackground">#000000</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/logo</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
 
     <style name="Theme.SaifSpace.Dialog.Dark" parent="@android:style/Theme.Material.Dialog.Alert">
