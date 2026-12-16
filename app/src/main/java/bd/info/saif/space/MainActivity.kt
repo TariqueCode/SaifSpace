@@ -51,6 +51,8 @@ class MainActivity : Activity() {
     private var currentSpace = 0
     private var expandedSpace: Int? = null
     private var homeQuery = ""
+    private var homeSearching = false
+    private var pickerSearching = false
     private var appsCache: List<Engine.InstalledApp>? = null
     private var pickerTabSystem = false
     private var pickerQuery = ""
@@ -578,7 +580,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        head.addView(icon(R.drawable.ic_search, "Search") { showHomeSearch() })
+        head.addView(icon(R.drawable.ic_search, "Search") { homeSearching = true; showHome() })
         head.addView(icon(
             when (Prefs.themeMode(this)) {
                 "dark" -> R.drawable.ic_moon
@@ -595,8 +597,47 @@ class MainActivity : Activity() {
             showHome()
         })
         head.addView(icon(R.drawable.ic_more, "More options") { homeOverflow(it) })
-        root.addView(head)
-        if (homeQuery.isNotEmpty()) {
+        if (homeSearching) {
+            val sHead = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val field = EditText(this).apply {
+                hint = "Search apps or spaces"
+                setText(homeQuery)
+                setSelection(text.length)
+                setTextColor(pal.text)
+                setHintTextColor(pal.textMuted)
+                background = rounded(pal.surface, 24, pal.divider)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        val q = s?.toString() ?: ""
+                        if (q != homeQuery) { homeQuery = q; showHome() }
+                    }
+                    override fun beforeTextChanged(
+                        s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(
+                        s: CharSequence?, a: Int, b: Int, c: Int) {}
+                })
+            }
+            sHead.addView(field)
+            sHead.addView(text("Cancel", 14f, pal.text, true).apply {
+                setPadding(dp(14), dp(10), dp(4), dp(10))
+                setOnClickListener {
+                    homeSearching = false; homeQuery = ""; showHome()
+                }
+            })
+            root.addView(sHead)
+            field.requestFocus()
+            field.post {
+                val imm = getSystemService(
+                    android.view.inputmethod.InputMethodManager::class.java)
+                imm?.showSoftInput(field, 0)
+            }
+        } else {
+            root.addView(head)
+        }
+        if (false) {
             val bar = row().apply {
                 background = rounded(pal.surface, 14, pal.divider)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -1443,10 +1484,50 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener { choosePickerSpace() }
         })
+        head.addView(icon(R.drawable.ic_search, "Search") {
+            pickerSearching = true; showPicker()
+        })
+        head.addView(icon(R.drawable.ic_folder, "Install from file") {
+            pickFile()
+        })
         head.addView(icon(R.drawable.ic_more, "More options") {
             pickerOverflow(it)
         })
         root.addView(head)
+        if (pickerSearching) {
+            root.addView(spacer(10))
+            val sRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val field = EditText(this).apply {
+                hint = "Search"
+                setText(pickerQuery)
+                setSelection(text.length)
+                setTextColor(pal.text)
+                setHintTextColor(pal.textMuted)
+                background = rounded(pal.surface, 24, pal.divider)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        val q = s?.toString() ?: ""
+                        if (q != pickerQuery) { pickerQuery = q; showPicker() }
+                    }
+                    override fun beforeTextChanged(
+                        s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(
+                        s: CharSequence?, a: Int, b: Int, c: Int) {}
+                })
+            }
+            sRow.addView(field)
+            sRow.addView(text("Cancel", 14f, pal.text, true).apply {
+                setPadding(dp(14), dp(10), dp(4), dp(10))
+                setOnClickListener {
+                    pickerSearching = false; pickerQuery = ""; showPicker()
+                }
+            })
+            root.addView(sRow)
+            field.requestFocus()
+        }
         if (pickerMulti) {
             root.addView(spacer(8))
             root.addView(button(
