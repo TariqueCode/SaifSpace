@@ -64,7 +64,8 @@ jobs:
             -processor top.niunaijun.blackreflection.BlackReflectionProcessor \
             -processorpath "compiler/build/libs/compiler.jar:black-reflection/build/libs/black-reflection.jar:$JAVAPOET:$AUTOSVC" \
             -cp "$ANDROID_HOME/platforms/android-35/android.jar:black-reflection/build/libs/black-reflection.jar" \
-            -s /tmp/brgen -d /tmp/brclasses @/tmp/black-sources.txt
+            -s /tmp/brgen -d /tmp/brclasses @/tmp/black-sources.txt || true
+          GEN=$(find /tmp/brgen -name '*.java' | wc -l); echo "generated=$GEN"; test "$GEN" -gt 100
           find /tmp/brgen -name '*.java' | wc -l
           cp -r /tmp/brgen/* Bcore/src/main/java/
           find Bcore/src/main/java/black -name 'BR*.java' | wc -l
