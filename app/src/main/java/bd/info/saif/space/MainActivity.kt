@@ -798,6 +798,31 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun launchClone(rec: CloneRec) {
+        exec.execute {
+            Engine.waitReady(10000)
+            var ok = Engine.launch(rec.pkg, rec.userId)
+            if (!ok) {
+                Thread.sleep(600)
+                Engine.stop(rec.pkg, rec.userId)
+                Thread.sleep(400)
+                ok = Engine.launch(rec.pkg, rec.userId)
+            }
+            if (!ok) runOnUiThread {
+                AlertDialog.Builder(this, dialogTheme())
+                    .setTitle("Could not open ${rec.displayLabel}")
+                    .setMessage(
+                        "The clone did not start. Repair reinstalls it " +
+                            "inside ${spaceName(rec.userId)} and usually " +
+                            "fixes this. Your account data stays.")
+                    .setPositiveButton("Repair app") { _, _ -> updateClone(rec) }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
+    }
+
     private fun cloneCell(rec: CloneRec, width: Int): LinearLayout {
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -824,14 +849,7 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        cell.setOnClickListener {
-            exec.execute {
-                Engine.waitReady(8000)
-                if (!Engine.launch(rec.pkg, rec.userId)) runOnUiThread {
-                    toast("Could not launch ${rec.displayLabel}")
-                }
-            }
-        }
+        cell.setOnClickListener { launchClone(rec) }
         cell.setOnLongClickListener { cloneOptions(rec, cell); true }
         return cell
     }
@@ -865,15 +883,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 maxLines = 2
             })
-            cell.setOnClickListener {
-                exec.execute {
-                    Engine.waitReady(8000)
-                    val ok = Engine.launch(rec.pkg, rec.userId)
-                    if (!ok) runOnUiThread {
-                        toast("Could not launch ${rec.displayLabel}")
-                    }
-                }
-            }
+            cell.setOnClickListener { launchClone(rec) }
             cell.setOnLongClickListener {
                 cloneOptions(rec, cell)
                 true
