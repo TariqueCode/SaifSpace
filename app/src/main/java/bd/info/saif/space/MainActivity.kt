@@ -56,6 +56,10 @@ class MainActivity : Activity() {
     private fun spaceName(space: Int): String =
         Prefs.spaceNote(this, space) ?: "Space ${space + 1}"
 
+    private val iconCache = mutableMapOf<String, android.graphics.drawable.Drawable>()
+    private fun appIcon(pkg: String): android.graphics.drawable.Drawable =
+        iconCache.getOrPut(pkg) { packageManager.getApplicationIcon(pkg) }
+
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -443,7 +447,7 @@ class MainActivity : Activity() {
             val iv = ImageView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER)
                 try {
-                    setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                    setImageDrawable(appIcon(rec.pkg))
                 } catch (_: Exception) {
                     setImageResource(android.R.drawable.sym_def_app_icon)
                 }
@@ -495,42 +499,173 @@ class MainActivity : Activity() {
     }
 
     private fun cloneOptions(rec: CloneRec, anchor: View) {
-        val items = arrayOf(
-            "Rename clone",
-            "Clone info",
-            "Create home-screen shortcut",
-            if (rec.hidden) "Unhide from secret zone"
-            else "Hide in secret zone",
-            "Notifications: ${if (rec.notifications) "On" else "Off"}",
-            "Update from installed app",
-            "Clear cache",
-            "Clear data",
-            "Stop app",
-            "Delete clone"
+        val items = listOf(
+            "✎  Rename clone",
+            "ⓘ  Clone info",
+            "▦  Browse app data (developer)",
+            "⤓  Export data to SaifSpace folder",
+            "↗  Create home-screen shortcut",
+            if (rec.hidden) "◐  Unhide from secret zone" else "◐  Hide in secret zone",
+            "♪  Notifications: ${if (rec.notifications) "On" else "Off"}",
+            "⟳  Update from installed app",
+            "⌫  Clear cache",
+            "⌫  Clear data",
+            "■  Stop app",
+            "✕  Delete clone"
         )
-        AlertDialog.Builder(this, dialogTheme())
-            .setTitle("${rec.displayLabel} · ${"Space"} ${rec.userId + 1}")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> renameClone(rec)
-                    1 -> cloneInfo(rec)
-                    2 -> createShortcut(rec)
-                    3 -> {
-                        updateRec(rec) { it.copy(hidden = !rec.hidden) }
-                        showHome()
+        popupMenu(anchor, items) { which ->
+            when (which) {
+                0 -> renameClone(rec)
+                1 -> cloneInfo(rec)
+                2 -> showDataBrowser(rec, Engine.cloneDataDir(rec.pkg, rec.userId))
+                3 -> exportCloneData(rec)
+                4 -> createShortcut(rec)
+                5 -> {
+                    updateRec(rec) { it.copy(hidden = !rec.hidden) }
+                    showHome()
+                }
+                6 -> {
+                    updateRec(rec) { it.copy(notifications = !rec.notifications) }
+                    toast("Notification preference saved")
+                    showHome()
+                }
+                7 -> updateClone(rec)
+                8 -> clearCloneCache(rec) { showHome() }
+                9 -> confirmClearData(rec) { showHome() }
+                10 -> exec.execute { Engine.stop(rec.pkg, rec.userId) }
+                11 -> confirmDeleteClone(rec) { showHome() }
+            }
+        }
+    }
+
+
+    // Visible SaifSpace folder on internal storage, browsable from any
+    // file manager home page: /sdcard/SaifSpace/data/user/<space>/<pkg>
+    private fun externalSpaceDir(rec: CloneRec): java.io.File =
+        java.io.File(
+            android.os.Environment.getExternalStorageDirectory(),
+            "SaifSpace/data/${spaceName(rec.userId)}/${rec.pkg}"
+        )
+
+    private fun ensureExternalFolders() {
+        if (!android.os.Environment.isExternalStorageManager()) return
+        try {
+            val base = java.io.File(
+                android.os.Environment.getExternalStorageDirectory(), "SaifSpace")
+            base.mkdirs()
+            val readme = java.io.File(base, "README.txt")
+            if (!readme.exists()) readme.writeText(
+                "SaifSpace\n\nClone data exports live in data/user/<space>/<package>.\n" +
+                "Live clone data stays inside the app for security and speed;\n" +
+                "use Export data to SaifSpace folder on any clone to copy it here.\n")
+            for (rec in Store.clones(this)) externalSpaceDir(rec).mkdirs()
+        } catch (_: Exception) {}
+    }
+
+    private fun exportCloneData(rec: CloneRec) {
+        if (!android.os.Environment.isExternalStorageManager()) {
+            toast("Allow all-files access first (Settings), then export again")
+            showSettings()
+            return
+        }
+        busy("Exporting ${rec.displayLabel} data…") {
+            val src = Engine.cloneDataDir(rec.pkg, rec.userId)
+            val dst = externalSpaceDir(rec)
+            dst.mkdirs()
+            src.walkTopDown().forEach { f ->
+                val rel = f.absolutePath.removePrefix(src.absolutePath)
+                val out = java.io.File(dst, rel)
+                if (f.isDirectory) out.mkdirs()
+                else try { f.copyTo(out, overwrite = true) } catch (_: Exception) {}
+            }
+            runOnUiThread {
+                toast("Exported to SaifSpace/data/${spaceName(rec.userId)}/${rec.pkg}")
+            }
+            null
+        }
+    }
+
+    // Developer view inside a clone: its root is
+    // SaifSpace/blackbox/data/user/<space>/<package> on the device.
+    private fun showDataBrowser(rec: CloneRec, dir: java.io.File) {
+        pal = Prefs.palette(this)
+        val root = column(12)
+        val base = Engine.cloneDataDir(rec.pkg, rec.userId)
+        val rel = dir.absolutePath.removePrefix(base.absolutePath)
+        root.addView(header("${rec.displayLabel} data") {
+            if (dir == base) showHome() else showDataBrowser(rec, dir.parentFile ?: base)
+        })
+        root.addView(text(
+            "/data/user/${rec.userId}/${rec.pkg}$rel",
+            12f, pal.accent, true
+        ).apply { setPadding(0, dp(4), 0, dp(2)) })
+        root.addView(text(dir.absolutePath, 11f, pal.textMuted))
+        root.addView(spacer(8))
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        root.addView(scroll)
+        setContentView(root)
+        exec.execute {
+            val entries = (dir.listFiles()?.toList() ?: emptyList())
+                .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+            runOnUiThread {
+                if (entries.isEmpty()) {
+                    list.addView(text("Empty folder", 14f, pal.textMuted))
+                }
+                for (f in entries) {
+                    val r = row().apply {
+                        setPadding(dp(10), dp(9), dp(10), dp(9))
+                        background = rounded(pal.surface, 14)
+                        val lp = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT)
+                        lp.bottomMargin = dp(6)
+                        layoutParams = lp
                     }
-                    4 -> {
-                        updateRec(rec) { it.copy(notifications = !rec.notifications) }
-                        toast("Notification preference saved")
-                        showHome()
+                    r.addView(text(if (f.isDirectory) "▦" else "▤", 18f, pal.accent, true))
+                    val labels = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), 0, 0, 0)
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     }
-                    5 -> updateClone(rec)
-                    6 -> clearCloneCache(rec) { showHome() }
-                    7 -> confirmClearData(rec) { showHome() }
-                    8 -> exec.execute { Engine.stop(rec.pkg, rec.userId) }
-                    9 -> confirmDeleteClone(rec) { showHome() }
+                    labels.addView(text(f.name, 14f, pal.text, true))
+                    labels.addView(text(
+                        if (f.isDirectory) "${f.listFiles()?.size ?: 0} items"
+                        else "${f.length()} bytes",
+                        11f, pal.textMuted))
+                    r.addView(labels)
+                    r.setOnClickListener {
+                        if (f.isDirectory) showDataBrowser(rec, f)
+                        else previewDataFile(rec, f)
+                    }
+                    r.setOnLongClickListener {
+                        val cm = getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("path", f.absolutePath))
+                        toast("Path copied")
+                        true
+                    }
+                    list.addView(r)
                 }
             }
+        }
+    }
+
+    private fun previewDataFile(rec: CloneRec, f: java.io.File) {
+        val body = try {
+            if (f.length() > 200_000) "File is ${f.length()} bytes — too large to preview."
+            else f.readText().take(8000)
+        } catch (e: Exception) {
+            "Binary or unreadable file (${f.length()} bytes)."
+        }
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle(f.name)
+            .setMessage(body)
+            .setPositiveButton("OK", null)
             .show()
     }
 
@@ -696,7 +831,7 @@ class MainActivity : Activity() {
                 putExtra("user", rec.userId)
             }
             val drawable = try {
-                packageManager.getApplicationIcon(rec.pkg)
+                appIcon(rec.pkg)
             } catch (_: Exception) {
                 null
             }
@@ -1436,7 +1571,7 @@ class MainActivity : Activity() {
                 r.addView(ImageView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
                     try {
-                        setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                        setImageDrawable(appIcon(rec.pkg))
                     } catch (_: Exception) {
                         setImageResource(android.R.drawable.sym_def_app_icon)
                     }
@@ -1565,7 +1700,7 @@ class MainActivity : Activity() {
                 r.addView(ImageView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
                     try {
-                        setImageDrawable(packageManager.getApplicationIcon(rec.pkg))
+                        setImageDrawable(appIcon(rec.pkg))
                     } catch (_: Exception) {
                         setImageResource(android.R.drawable.sym_def_app_icon)
                     }
