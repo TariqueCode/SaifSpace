@@ -46,8 +46,6 @@ android {
     
     tasks.withType(JavaCompile) {
         options.compilerArgs << "-Xlint:-deprecation" << "-Xlint:-unchecked" << "-Xlint:-rawtypes"
-        options.fork = true
-        options.forkOptions.jvmArgs << "-Xmx2048m"
     }
     testOptions {
         unitTests.returnDefaultValues = true
