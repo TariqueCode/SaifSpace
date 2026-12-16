@@ -361,6 +361,33 @@ class MainActivity : Activity() {
         head.addView(icon(R.drawable.ic_more, "More options") { homeOverflow(it) })
         root.addView(head)
         root.addView(spacer(8))
+        if (!android.os.Environment.isExternalStorageManager()) {
+            val banner = row().apply {
+                background = rounded(pal.surface, 14, pal.divider)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            banner.addView(text(
+                "Allow storage access to create the SaifSpace folder",
+                13f, pal.text, true).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            banner.addView(text("Allow", 13f, pal.accent, true).apply {
+                setPadding(dp(10), dp(4), dp(2), dp(4))
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        startActivity(Intent(
+                            Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+            })
+            root.addView(banner)
+            root.addView(spacer(10))
+        }
 
         fun spaceCard(space: Int, list: List<CloneRec>): LinearLayout {
             val card = column(10).apply { background = rounded(pal.surface, 18, pal.divider) }
