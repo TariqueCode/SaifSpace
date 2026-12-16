@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var pal: Palette
     private var unlocked = false
     private var onPermissionScreen = false
+    private var lastPermState = ""
     private var currentSpace = 0
     private var expandedSpace: Int? = null
     private var pickerTabSystem = false
@@ -87,7 +88,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (onPermissionScreen) showPermissionGate()
+        if (onPermissionScreen) {
+            val state = permItems().joinToString { if (it.granted()) "1" else "0" }
+            if (state != lastPermState) showPermissionGate()
+        }
     }
 
     // ---------- generic view helpers (instant state, zero animation) ----------
@@ -398,9 +402,12 @@ class MainActivity : Activity() {
             {
                 try {
                     startActivity(Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:$packageName")))
-                } catch (_: Exception) {}
+                        Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    } catch (_: Exception) {}
+                }
             })
     )
 
@@ -409,6 +416,7 @@ class MainActivity : Activity() {
 
     private fun showPermissionGate() {
         onPermissionScreen = true
+        lastPermState = permItems().joinToString { if (it.granted()) "1" else "0" }
         pal = Prefs.palette(this)
         val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val root = column(18)
