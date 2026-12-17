@@ -44,3 +44,5 @@
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep class top.niunaijun.blackbox.fake.delegate.ServiceConnectionDelegate { *; }
+-keep class top.niunaijun.blackbox.fake.delegate.ServiceConnectionDelegate { *; }
