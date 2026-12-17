@@ -507,8 +507,8 @@ public class BlackBoxCore extends ClientConfiguration {
                     }
                     
                     if (BuildCompat.isOreo()) {
-                        getContext().startService(intent);
-                        Slog.d(TAG, "Started DaemonService as background service (no notification)");
+                        getContext().startForegroundService(intent);
+                        Slog.d(TAG, "Started DaemonService as foreground service");
                         serviceStarted = true;
                     } else {
                         getContext().startService(intent);
@@ -601,7 +601,7 @@ public class BlackBoxCore extends ClientConfiguration {
                     try {
                         Slog.d(TAG, "Executing delayed retry for DaemonService");
                         if (BuildCompat.isOreo()) {
-                            getContext().startService(intent);
+                            getContext().startForegroundService(intent);
                         } else {
                             getContext().startService(intent);
                         }
@@ -903,8 +903,8 @@ public class BlackBoxCore extends ClientConfiguration {
                             }
                             
                             if (BuildCompat.isOreo()) {
-                                getContext().startService(intent);
-                                Slog.d(TAG, "Started DaemonService as background service (no notification) in server process");
+                                getContext().startForegroundService(intent);
+                                Slog.d(TAG, "Started DaemonService as foreground service in server process");
                                 serviceStarted = true;
                             } else {
                                 getContext().startService(intent);
@@ -1881,7 +1881,7 @@ public class BlackBoxCore extends ClientConfiguration {
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             
                             if (BuildCompat.isOreo()) {
-                                getContext().startService(intent);
+                                getContext().startForegroundService(intent);
                             } else {
                                 getContext().startService(intent);
                             }
@@ -1964,7 +1964,7 @@ public class BlackBoxCore extends ClientConfiguration {
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             
                             if (BuildCompat.isOreo()) {
-                                getContext().startService(intent);
+                                getContext().startForegroundService(intent);
                             } else {
                                 getContext().startService(intent);
                             }
@@ -1995,7 +1995,7 @@ public class BlackBoxCore extends ClientConfiguration {
                     try {
                         Slog.d(TAG, "Executing delayed server retry for DaemonService");
                         if (BuildCompat.isOreo()) {
-                            getContext().startService(intent);
+                            getContext().startForegroundService(intent);
                         } else {
                             getContext().startService(intent);
                         }
