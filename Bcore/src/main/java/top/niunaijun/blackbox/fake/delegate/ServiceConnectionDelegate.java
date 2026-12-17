@@ -58,6 +58,16 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     // AbstractMethodError and cloned apps stay on a blank screen.
     public void connected(ComponentName name, IBinder service,
                           IBinderSession session, boolean dead) throws RemoteException {
+        try {
+            java.lang.reflect.Method method = mConn.getClass().getMethod(
+                    "connected", ComponentName.class, IBinder.class,
+                    IBinderSession.class, boolean.class);
+            method.invoke(mConn,
+                    mComponentName != null ? mComponentName : name,
+                    service, session, dead);
+            return;
+        } catch (Throwable ignored) {
+        }
         connected(name, service, dead);
     }
 
