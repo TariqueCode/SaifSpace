@@ -127,11 +127,8 @@ public class HookManager {
             addInjector(new IAudioServiceProxy());
             addInjector(new ISensorPrivacyManagerProxy());
             addInjector(new ContentResolverProxy());
-            addInjector(new IWebViewUpdateServiceProxy());
             addInjector(new SystemLibraryProxy());
             addInjector(new ReLinkerProxy());
-            addInjector(new WebViewProxy());
-            addInjector(new WebViewFactoryProxy());
             addInjector(new WorkManagerProxy());
             addInjector(new MediaRecorderProxy());
             addInjector(new AudioRecordProxy());
@@ -149,7 +146,6 @@ public class HookManager {
             addInjector(new AudioPermissionProxy());
             addInjector(new IStorageManagerProxy());
             addInjector(new ILauncherAppsProxy());
-            addInjector(new ILocaleManagerProxy());
             addInjector(new IJobServiceProxy());
             addInjector(new IAccessibilityManagerProxy());
             addInjector(new ITelephonyRegistryProxy());
@@ -194,7 +190,6 @@ public class HookManager {
             
             if (BuildCompat.isQ()) {
                 addInjector(new IActivityTaskManagerProxy());
-                addInjector(new IRoleManagerProxy());
             }
             
             if (BuildCompat.isPie()) {
@@ -208,7 +203,6 @@ public class HookManager {
             }
             
             if (BuildCompat.isN_MR1()) {
-                addInjector(new IUiModeManagerProxy());
                 addInjector(new IShortcutManagerProxy());
             }
             
