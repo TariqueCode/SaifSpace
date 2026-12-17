@@ -5,4 +5,3 @@
 -keep class black.** { *; }
 -keep class top.niunaijun.** { *; }
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
-
