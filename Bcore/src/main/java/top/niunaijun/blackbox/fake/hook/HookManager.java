@@ -21,6 +21,12 @@ import top.niunaijun.blackbox.fake.service.IAttributionSourceProxy;
 import top.niunaijun.blackbox.fake.service.IAutofillManagerProxy;
 import top.niunaijun.blackbox.fake.service.ICredentialManagerProxy;
 import top.niunaijun.blackbox.fake.service.IInputMethodManagerProxy;
+import top.niunaijun.blackbox.fake.service.ILocaleManagerProxy;
+import top.niunaijun.blackbox.fake.service.IRoleManagerProxy;
+import top.niunaijun.blackbox.fake.service.IUiModeManagerProxy;
+import top.niunaijun.blackbox.fake.service.IWebViewUpdateServiceProxy;
+import top.niunaijun.blackbox.fake.service.WebViewFactoryProxy;
+import top.niunaijun.blackbox.fake.service.WebViewProxy;
 import top.niunaijun.blackbox.fake.service.ISensitiveContentProtectionManagerProxy;
 import top.niunaijun.blackbox.fake.service.ISettingsSystemProxy;
 import top.niunaijun.blackbox.fake.service.IConnectivityManagerProxy;
@@ -121,8 +127,11 @@ public class HookManager {
             addInjector(new IAudioServiceProxy());
             addInjector(new ISensorPrivacyManagerProxy());
             addInjector(new ContentResolverProxy());
+            addInjector(new IWebViewUpdateServiceProxy());
             addInjector(new SystemLibraryProxy());
             addInjector(new ReLinkerProxy());
+            addInjector(new WebViewProxy());
+            addInjector(new WebViewFactoryProxy());
             addInjector(new WorkManagerProxy());
             addInjector(new MediaRecorderProxy());
             addInjector(new AudioRecordProxy());
@@ -140,6 +149,7 @@ public class HookManager {
             addInjector(new AudioPermissionProxy());
             addInjector(new IStorageManagerProxy());
             addInjector(new ILauncherAppsProxy());
+            addInjector(new ILocaleManagerProxy());
             addInjector(new IJobServiceProxy());
             addInjector(new IAccessibilityManagerProxy());
             addInjector(new ITelephonyRegistryProxy());
@@ -184,6 +194,7 @@ public class HookManager {
             
             if (BuildCompat.isQ()) {
                 addInjector(new IActivityTaskManagerProxy());
+                addInjector(new IRoleManagerProxy());
             }
             
             if (BuildCompat.isPie()) {
@@ -197,6 +208,7 @@ public class HookManager {
             }
             
             if (BuildCompat.isN_MR1()) {
+                addInjector(new IUiModeManagerProxy());
                 addInjector(new IShortcutManagerProxy());
             }
             
