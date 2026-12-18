@@ -69,10 +69,14 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        val statusBar = run {
+            val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(14), dp(18), dp(18))
+            setPadding(dp(18), statusBar + dp(14), dp(18), dp(18))
         }
         root.addView(header())
 
