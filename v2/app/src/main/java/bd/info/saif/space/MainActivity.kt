@@ -221,7 +221,7 @@ class MainActivity : Activity() {
                     val cross = getSystemService(CrossProfileApps::class.java)
                     val target = cross?.targetUserProfiles?.firstOrNull()
                     if (cross != null && target != null) {
-                        cross.startMainActivity(packageName, target)
+                        cross.startMainActivity(ComponentName(packageName, MainActivity::class.java.name), target)
                     }
                 } catch (e: Exception) {
                     Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
@@ -329,7 +329,7 @@ class MainActivity : Activity() {
                     try {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q="))
                             .setPackage("com.android.vending")
-                        cross.startActivity(intent, profile)
+                        cross.startActivity(intent, profile, this@MainActivity)
                         return
                     } catch (_: Exception) {
                     }
