@@ -1,0 +1,28 @@
+name: Import SaifSpace v2 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack v2 source
+        run: |
+          curl -sL -o /tmp/saifspace-v2.zip \
+            "https://github.com/TariqueCode/SaifSpace/releases/download/v2-source/saifspace-v2.zip"
+          rm -rf v2
+          mkdir -p v2
+          unzip -q /tmp/saifspace-v2.zip -d v2
+          find v2 -type f | sort
+      - name: Commit v2 source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add v2
+          git commit -m "SaifSpace v2: own Work Profile engine" || echo "nothing to commit"
+          git push
