@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SaifSpace</string>
+    <string name="admin_label">SaifSpace profile</string>
+    <string name="admin_description">Creates and manages the SaifSpace profile so apps can run with a separate account on this device.</string>
+</resources>
