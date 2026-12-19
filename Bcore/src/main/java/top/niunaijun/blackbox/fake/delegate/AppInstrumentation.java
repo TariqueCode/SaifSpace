@@ -144,6 +144,20 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         try {
             return super.newActivity(cl, className, intent);
         } catch (ClassNotFoundException e) {
+            try {
+                android.content.ComponentName comp = intent != null ? intent.getComponent() : null;
+                String pkg = comp != null ? comp.getPackageName() : null;
+                if (pkg != null) {
+                    android.content.pm.ActivityInfo ai = top.niunaijun.blackbox.BlackBoxCore.getContext()
+                            .getPackageManager().getActivityInfo(
+                                    new android.content.ComponentName(pkg, className), 0);
+                    if (ai != null && ai.targetActivity != null) {
+                        android.util.Log.e("DIAG", "alias " + className + " -> " + ai.targetActivity);
+                        return super.newActivity(cl, ai.targetActivity, intent);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
             return mBaseInstrumentation.newActivity(cl, className, intent);
         }
     }
