@@ -2623,11 +2623,22 @@ class MainActivity : Activity() {
                                 arrayOf("logcat", "-d", "-t", "8000"))
                             proc.inputStream.bufferedReader().readText()
                         } catch (e: Exception) { "logcat failed: ${e.message}" }
-                        val interesting = out.lines().filter { line ->
-                            line.contains("DIAG") || line.contains("AndroidRuntime") ||
+                        val crashHead = try {
+                            val dir = java.io.File(filesDir, "crash_logs")
+                            val newest = dir.listFiles()?.maxByOrNull { it.lastModified() }
+                            if (newest != null) "=== " + newest.name + " ===\n" +
+                                newest.readLines().take(80).joinToString("\n") + "\n=== live ===\n"
+                            else ""
+                        } catch (e: Exception) { "" }
+                        val interesting = crashHead + out.lines().filter { line ->
+                            !line.contains("Suppressed:") &&
+                            !line.contains("Failed to open dex") &&
+                            !line.contains("Verification of") &&
+                            !line.contains("ImeTracker") &&
+                            (line.contains("DIAG") || line.contains("AndroidRuntime") ||
                                 line.contains("FATAL") || line.contains("instagram", true) ||
-                                line.contains("saif.space") || line.contains("blackbox", true)
-                        }.takeLast(500).joinToString("\n")
+                                line.contains("saif.space") || line.contains("blackbox", true))
+                        }.takeLast(400).joinToString("\n")
                         runOnUiThread {
                             if (liveLogHandler === handler) {
                                 liveLogContent = interesting
