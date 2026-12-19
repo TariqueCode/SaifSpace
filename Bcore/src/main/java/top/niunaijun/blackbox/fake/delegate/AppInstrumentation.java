@@ -148,9 +148,10 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
                 android.content.ComponentName comp = intent != null ? intent.getComponent() : null;
                 String pkg = comp != null ? comp.getPackageName() : null;
                 if (pkg != null) {
-                    android.content.pm.ActivityInfo ai = top.niunaijun.blackbox.BlackBoxCore.getContext()
-                            .getPackageManager().getActivityInfo(
-                                    new android.content.ComponentName(pkg, className), 0);
+                    android.content.pm.ActivityInfo ai = top.niunaijun.blackbox.BlackBoxCore.getBPackageManager()
+                            .getActivityInfo(new android.content.ComponentName(pkg, className), 0, 0);
+                    android.util.Log.e("DIAG", "alias lookup " + className + " ai=" + ai
+                            + " target=" + (ai != null ? ai.targetActivity : null));
                     if (ai != null && ai.targetActivity != null) {
                         android.util.Log.e("DIAG", "alias " + className + " -> " + ai.targetActivity);
                         return super.newActivity(cl, ai.targetActivity, intent);
