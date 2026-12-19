@@ -440,7 +440,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                 ClassLoader cl = BRLoadedApk.get(loadedApk).getClassLoader();
                 Class<?> clazz = Class.forName(appClass, true, cl);
                 application = (Application) clazz.newInstance();
-                java.lang.reflect.Method attach = Application.class
+                java.lang.reflect.Method attach = android.content.ContextWrapper.class
                         .getDeclaredMethod("attachBaseContext", Context.class);
                 attach.setAccessible(true);
                 attach.invoke(application, packageContext);
