@@ -2636,9 +2636,9 @@ class MainActivity : Activity() {
                             !line.contains("Verification of") &&
                             !line.contains("ImeTracker") &&
                             (line.contains("DIAG") || line.contains("AndroidRuntime") ||
-                                line.contains("FATAL") || line.contains("instagram", true) ||
+                                line.contains("FATAL") || line.contains("DIAG legacy") ||
                                 line.contains("saif.space") || line.contains("blackbox", true))
-                        }.takeLast(400).joinToString("\n")
+                        }.takeLast(60).joinToString("\n")
                         runOnUiThread {
                             if (liveLogHandler === handler) {
                                 liveLogContent = interesting
