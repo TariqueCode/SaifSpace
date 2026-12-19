@@ -469,6 +469,10 @@ public class BActivityThread extends IBActivityThread.Stub {
             }
             
             mInitialApplication = application;
+            Slog.e(TAG, "DIAG bind pkg=" + packageName + " process=" + processName
+                    + " appClass=" + (application == null ? null : application.getClass().getName())
+                    + " appPkg=" + (application == null ? null : application.getPackageName())
+                    + " providers=" + bindData.providers.size());
             BRActivityThread.get(BlackBoxCore.mainThread())._set_mInitialApplication(mInitialApplication);
             ContextCompat.fix((Context) BRActivityThread.get(BlackBoxCore.mainThread()).getSystemContext());
             ContextCompat.fix(mInitialApplication);
@@ -1009,8 +1013,15 @@ public class BActivityThread extends IBActivityThread.Stub {
                             if (processName.equals(providerInfo.processName) ||
                             providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
+                        Slog.e(TAG, "DIAG provider installed " + providerInfo.name + " auth=" + providerInfo.authority);
+                    } else {
+                        Slog.e(TAG, "DIAG provider skipped " + providerInfo.name
+                                + " providerProcess=" + providerInfo.processName
+                                + " bindProcess=" + processName
+                                + " contextPkg=" + context.getPackageName());
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    Slog.e(TAG, "DIAG provider FAILED " + providerInfo.name + " auth=" + providerInfo.authority, t);
                 }
             }
         } finally {
