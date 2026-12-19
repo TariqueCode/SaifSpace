@@ -429,6 +429,27 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeCreateApplication(packageName, processName, packageContext);
             
             
+            try {
+                ClassLoader guestCl = BRLoadedApk.get(loadedApk).getClassLoader();
+                java.lang.reflect.Field pathListField = guestCl.getClass()
+                        .getSuperclass().getDeclaredField("pathList");
+                pathListField.setAccessible(true);
+                Object pathList = pathListField.get(guestCl);
+                java.lang.reflect.Method addDexPath = pathList.getClass()
+                        .getDeclaredMethod("addDexPath", String.class, java.io.File.class);
+                addDexPath.setAccessible(true);
+                for (String jar : new String[]{
+                        "/system/framework/org.apache.http.legacy.jar",
+                        "/system/framework/org.apache.http.legacy.boot.jar"}) {
+                    java.io.File f = new java.io.File(jar);
+                    Slog.e(TAG, "DIAG legacy jar " + jar + " exists=" + f.exists());
+                    if (f.exists()) {
+                        addDexPath.invoke(pathList, jar, null);
+                    }
+                }
+            } catch (Throwable t) {
+                Slog.e(TAG, "DIAG legacy jar inject failed", t);
+            }
             Slog.e(TAG, "DIAG appInfo className=" + applicationInfo.className
                     + " factory=" + applicationInfo.appComponentFactory
                     + " process=" + applicationInfo.processName);
