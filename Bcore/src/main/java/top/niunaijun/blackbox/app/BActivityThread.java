@@ -429,9 +429,26 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeCreateApplication(packageName, processName, packageContext);
             
             
+            Slog.e(TAG, "DIAG appInfo className=" + applicationInfo.className
+                    + " factory=" + applicationInfo.appComponentFactory
+                    + " process=" + applicationInfo.processName);
             application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
             if (application == null) {
-                throw new RuntimeException("makeApplication returned null for " + packageName);
+                Slog.e(TAG, "DIAG makeApplication null, manual instantiate " + applicationInfo.className);
+                String appClass = applicationInfo.className != null
+                        ? applicationInfo.className : "android.app.Application";
+                ClassLoader cl = BRLoadedApk.get(loadedApk).getClassLoader();
+                Class<?> clazz = Class.forName(appClass, true, cl);
+                application = (Application) clazz.newInstance();
+                java.lang.reflect.Method attach = Application.class
+                        .getDeclaredMethod("attachBaseContext", Context.class);
+                attach.setAccessible(true);
+                attach.invoke(application, packageContext);
+                try {
+                    BRLoadedApk.get(loadedApk)._set_mApplication(application);
+                } catch (Throwable t) {
+                    Slog.e(TAG, "DIAG set mApplication failed", t);
+                }
             }
             Slog.e(TAG, "DIAG app created class=" + application.getClass().getName()
                     + " expected=" + applicationInfo.className);
