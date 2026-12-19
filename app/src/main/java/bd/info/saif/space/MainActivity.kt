@@ -2620,14 +2620,14 @@ class MainActivity : Activity() {
                     Thread {
                         val out = try {
                             val proc = Runtime.getRuntime().exec(
-                                arrayOf("logcat", "-d", "-t", "500"))
+                                arrayOf("logcat", "-d", "-t", "8000"))
                             proc.inputStream.bufferedReader().readText()
                         } catch (e: Exception) { "logcat failed: ${e.message}" }
                         val interesting = out.lines().filter { line ->
                             line.contains("DIAG") || line.contains("AndroidRuntime") ||
                                 line.contains("FATAL") || line.contains("instagram", true) ||
                                 line.contains("saif.space") || line.contains("blackbox", true)
-                        }.takeLast(220).joinToString("\n")
+                        }.takeLast(500).joinToString("\n")
                         runOnUiThread {
                             if (liveLogHandler === handler) {
                                 liveLogContent = interesting
