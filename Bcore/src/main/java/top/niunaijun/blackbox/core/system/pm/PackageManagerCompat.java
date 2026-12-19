@@ -312,6 +312,18 @@ public class PackageManagerCompat {
         if (splitSourceDirs.length > 0) {
             ai.splitSourceDirs = splitSourceDirs;
             ai.splitPublicSourceDirs = splitSourceDirs;
+            String[] splitNames = new String[splitSourceDirs.length];
+            for (int i = 0; i < splitSourceDirs.length; i++) {
+                String name = new java.io.File(splitSourceDirs[i]).getName();
+                if (name.startsWith("split_")) {
+                    name = name.substring("split_".length());
+                }
+                if (name.endsWith(".apk")) {
+                    name = name.substring(0, name.length() - ".apk".length());
+                }
+                splitNames[i] = name;
+            }
+            ai.splitNames = splitNames;
         }
         ai.uid = p.mExtras.appId;
 
