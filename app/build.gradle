@@ -18,8 +18,8 @@ android {
         minSdk 26
         // Engine requirement: hidden-API access. Sideload distribution only.
         targetSdk 28
-        versionCode 205
-        versionName '0.1.5-livelog2'
+        versionCode 206
+        versionName '0.1.6-bindfix'
         ndk {
             abiFilters 'arm64-v8a'
         }
