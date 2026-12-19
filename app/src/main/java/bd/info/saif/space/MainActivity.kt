@@ -2534,6 +2534,8 @@ class MainActivity : Activity() {
                 null
             }
         })
+        root.addView(spacer(10))
+        root.addView(button("Live log", false) { showLiveLog() })
         root.addView(spacer(12))
         val card = column(14).apply { background = rounded(pal.surface, 18, pal.divider) }
         if (content.isBlank()) {
@@ -2553,6 +2555,96 @@ class MainActivity : Activity() {
         root.addView(card)
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private var liveLogHandler: android.os.Handler? = null
+    private var liveLogPaused = false
+    private var liveLogText: TextView? = null
+    private var liveLogScroll: ScrollView? = null
+    private var liveLogContent = ""
+
+    private fun stopLiveLog() {
+        liveLogHandler?.removeCallbacksAndMessages(null)
+        liveLogHandler = null
+    }
+
+    private fun showLiveLog() {
+        pal = Prefs.palette(this)
+        liveLogPaused = false
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
+        liveLogScroll = scroll
+        val root = column()
+        root.addView(header("Live log") { stopLiveLog(); showCrashLogs() })
+        root.addView(spacer(8))
+        root.addView(text(
+            "Open a clone, then come back here. The log updates every 2 seconds. " +
+                "Nothing is uploaded — sharing is always your choice.",
+            13f, pal.textMuted))
+        root.addView(spacer(10))
+        val controls = row()
+        val pauseBtn = button("Pause", false) {
+            liveLogPaused = !liveLogPaused
+        }
+        pauseBtn.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        controls.addView(pauseBtn)
+        val shareBtn = button("Share log", true) {
+            try {
+                startActivity(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, liveLogContent.takeLast(30000))
+                    }, "Share live log"))
+            } catch (_: Exception) { toast("Could not share") }
+        }
+        shareBtn.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        controls.addView(shareBtn)
+        root.addView(controls)
+        root.addView(spacer(10))
+        val card = column(12).apply { background = rounded(pal.surface, 18, pal.divider) }
+        val tv = text("Loading log...", 11f, pal.text).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        liveLogText = tv
+        card.addView(tv)
+        root.addView(card)
+        scroll.addView(root)
+        setContentView(scroll)
+        stopLiveLog()
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        liveLogHandler = handler
+        val tick = object : Runnable {
+            override fun run() {
+                if (liveLogHandler !== handler) return
+                if (!liveLogPaused) {
+                    Thread {
+                        val out = try {
+                            val proc = Runtime.getRuntime().exec(
+                                arrayOf("logcat", "-d", "-t", "500"))
+                            proc.inputStream.bufferedReader().readText()
+                        } catch (e: Exception) { "logcat failed: ${e.message}" }
+                        val interesting = out.lines().filter { line ->
+                            line.contains("DIAG") || line.contains("AndroidRuntime") ||
+                                line.contains("FATAL") || line.contains("instagram", true) ||
+                                line.contains("saif.space") || line.contains("blackbox", true)
+                        }.takeLast(220).joinToString("\n")
+                        runOnUiThread {
+                            if (liveLogHandler === handler) {
+                                liveLogContent = interesting
+                                liveLogText?.text = if (interesting.isBlank())
+                                    "No matching log lines yet. Open a clone and wait a few seconds."
+                                else interesting
+                                liveLogScroll?.post {
+                                    liveLogScroll?.fullScroll(View.FOCUS_DOWN)
+                                }
+                            }
+                        }
+                    }.start()
+                }
+                handler.postDelayed(this, 2000)
+            }
+        }
+        handler.post(tick)
     }
 
     private fun showPermissions() {
