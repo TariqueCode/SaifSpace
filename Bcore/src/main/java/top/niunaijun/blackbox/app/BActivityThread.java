@@ -358,6 +358,7 @@ public class BActivityThread extends IBActivityThread.Stub {
     public synchronized void handleBindApplication(String packageName, String processName) {
         if (isInit())
             return;
+        Slog.e(TAG, "DIAG bind start pkg=" + packageName + " process=" + processName);
         try {
             CrashHandler.create();
         } catch (Throwable ignored) {
@@ -428,46 +429,12 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeCreateApplication(packageName, processName, packageContext);
             
             
-            try {
-                application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
-            } catch (Exception makeAppException) {
-                Slog.e(TAG, "Failed to makeApplication, trying fallback approach", makeAppException);
-                application = null;
-            }
-            
-            
+            application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
             if (application == null) {
-                Slog.w(TAG, "makeApplication returned null, attempting fallback creation");
-                
-                
-                try {
-                    application = BRLoadedApk.get(loadedApk).makeApplication(true, null);
-                } catch (Exception e) {
-                    Slog.e(TAG, "Fallback makeApplication also failed", e);
-                }
-                
-                
-                if (application == null) {
-                    Slog.w(TAG, "Creating minimal application context as fallback");
-                    try {
-                        
-                        application = (Application) packageContext;
-                        if (application == null) {
-                            Slog.e(TAG, "Even package context is null, this is critical");
-                            throw new RuntimeException("Unable to create application context");
-                        }
-                    } catch (Exception contextException) {
-                        Slog.e(TAG, "Failed to create fallback application context", contextException);
-                        throw new RuntimeException("Unable to makeApplication - all fallback attempts failed", contextException);
-                    }
-                }
+                throw new RuntimeException("makeApplication returned null for " + packageName);
             }
-            
-            if (application == null) {
-                Slog.e(TAG, "makeApplication application Error! All attempts failed");
-                throw new RuntimeException("Unable to create application - all creation methods failed");
-            }
-            
+            Slog.e(TAG, "DIAG app created class=" + application.getClass().getName()
+                    + " expected=" + applicationInfo.className);
             mInitialApplication = application;
             Slog.e(TAG, "DIAG bind pkg=" + packageName + " process=" + processName
                     + " appClass=" + (application == null ? null : application.getClass().getName())
